@@ -3,6 +3,7 @@ import { SCENE_RATIO, createMatchScene } from "@/components/matchScene";
 import { AUCTION_MASTER_POOL } from "@/game/auction";
 import { portraitImageStyle } from "@/game/auction/cardLayout";
 import { PORTRAIT_FOCUS } from "@/game/auction/portraitFocus";
+import { asset } from "@/lib/asset";
 import type { MatchEvent } from "@/game/engine";
 import { goalCall, saveCall } from "@/game/goalCalls";
 import {
@@ -101,7 +102,7 @@ function MomentCall({ beat, us, them }: { beat: Beat; us: FilmTeam; them: FilmTe
     >
       {face ? (
         <span className="moment-face">
-          <img src={face.src} alt="" style={portraitImageStyle(face.focus)} />
+          <img src={asset(face.src)} alt="" style={portraitImageStyle(face.focus)} />
         </span>
       ) : null}
       <span className="moment-words">

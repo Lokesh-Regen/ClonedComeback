@@ -28,6 +28,7 @@ function cloneState(state: AuctionState): AuctionState {
   const base = normalizeAuctionState(state);
   const next: AuctionState = {
     ...base,
+    rev: (base.rev ?? 0) + 1,
     pile: [...base.pile],
     squads: emptySideRecord(() => ({})),
     owned: emptySideRecord(() => []),
@@ -283,6 +284,24 @@ export function canBid(state: AuctionState, side: AuctionSide): boolean {
   return true;
 }
 
+/** Every side still building an XI, other than the high bidder, has skipped this lot. */
+function rivalsOut(state: AuctionState): boolean {
+  return seats(state).every(
+    (s) => s === state.highBidder || xiFull(state.squads[s]) || state.skips[s],
+  );
+}
+
+/**
+ * True if Skip does something for this side: pass on the lot, or, once everyone else is out of
+ * the bidding, press again to end the countdown.
+ */
+export function canSkip(state: AuctionState, side: AuctionSide): boolean {
+  if (state.phase !== "bidding" && state.phase !== "recycle") return false;
+  if (eitherNeedsPlace(state) || !currentLot(state)) return false;
+  if (xiFull(state.squads[side]) || state.highBidder === side) return false;
+  return !state.skips[side] || (state.highBid > 0 && rivalsOut(state));
+}
+
 /**
  * Place a bid. `amount` is absolute bid in €m (must be ≥ highBid + 1 and ≤ budget).
  * Resets the 5s timer.
@@ -310,6 +329,32 @@ export function placeBid(
   return { ok: true, state: next };
 }
 
+/** A bid this far above what the bidder saw needs a second look before we top it for them. */
+const MAX_UNSEEN_RISE = 5;
+
+/**
+ * The +€1m, +€5m and +€10m buttons: that much more than the bid that stands right now, which may
+ * have moved since the button was drawn.
+ */
+export function raiseBid(
+  state: AuctionState,
+  side: AuctionSide,
+  lot: string,
+  seen: number,
+  raise: number,
+  at?: number,
+): { ok: true; state: AuctionState } | { ok: false; error: string } {
+  if (activeLotId(state) !== lot) return { ok: false, error: "That player has already gone." };
+  if (state.highBid > seen) {
+    // The same press arriving twice must not raise your own bid.
+    if (state.highBidder === side) return { ok: true, state };
+    if (state.highBid - seen > MAX_UNSEEN_RISE) {
+      return { ok: false, error: `The bid jumped to €${state.highBid}m. Press again to top it.` };
+    }
+  }
+  return placeBid(state, side, state.highBid + raise, at);
+}
+
 /** Skip locks this side out of bidding on the current lot. Both skip → back of pile; lone bidder skip when opponent XI is full → next lot. */
 export function skipLot(
   state: AuctionState,
@@ -322,14 +367,17 @@ export function skipLot(
   }
   if (eitherNeedsPlace(state)) return { ok: false, error: "Place your player first." };
   if (!currentLot(state)) return { ok: false, error: "No active lot." };
-  if (state.skips[side]) return { ok: true, state };
+  if (state.highBidder === side) return { ok: false, error: "You have the high bid." };
+  if (xiFull(state.squads[side])) return { ok: false, error: "Your XI is complete." };
+  if (!canSkip(state, side)) return { ok: true, state };
 
   const next = cloneState(state);
   next.skips[side] = true;
 
-  // Trailing bidder skips → award the high bid immediately (no timer).
-  if (next.highBidder && next.highBid > 0 && next.highBidder !== side) {
-    awardLot(next, next.highBidder, t);
+  // Nobody is left to top the high bid → award it immediately (no timer). A side that skipped
+  // before the bid came in gets here by pressing Skip again.
+  if (next.highBidder && next.highBid > 0) {
+    if (rivalsOut(next)) awardLot(next, next.highBidder, t);
     return { ok: true, state: next };
   }
 
@@ -456,10 +504,41 @@ export function auctionView(state: AuctionState, side: AuctionSide) {
     oppUnplaced: seats(state).some((s) => s !== side && state.unplaced[s]),
     pileRemaining: state.pile.length,
     canBid: canBid(state, side),
+    canSkip: canSkip(state, side),
     canTakeLot: canTakeLotOnSlot(state, side),
     minBid: state.highBid + AUCTION_MIN_INCREMENT,
     complete: state.phase === "complete",
   };
+}
+
+export type AuctionAction = (
+  state: AuctionState,
+  side: AuctionSide,
+) => { ok: true; state: AuctionState } | { ok: false; error: string };
+
+/**
+ * One server step: let the clock run, apply the player's action, let the clock run again.
+ * `changed` is false when there is nothing to save.
+ */
+export function stepAuction(
+  stored: AuctionState,
+  side: AuctionSide,
+  act?: AuctionAction,
+  at?: number,
+): { state: AuctionState; changed: boolean; error?: string } {
+  const t = nowMs(at);
+  const before = normalizeAuctionState(stored);
+  let state = ensureProgress(resolveLotTimer(before, t), t);
+  let error: string | undefined;
+  if (act) {
+    const result = act(state, side);
+    if (result.ok) state = ensureProgress(result.state, t);
+    else error = result.error;
+  }
+  if (state.phase === "complete" && !state.completedAt) {
+    state = { ...state, completedAt: t, rev: (state.rev ?? 0) + 1 };
+  }
+  return { state, changed: (state.rev ?? 0) !== (before.rev ?? 0), error };
 }
 
 /** Safety: if auction stalls with empty pile but open slots, autofill. */

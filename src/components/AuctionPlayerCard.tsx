@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ClubBadge } from "@/components/ClubBadge";
+import { asset } from "@/lib/asset";
 import { Flag } from "@/components/Flag";
 import {
   AUCTION_CARD_LAYOUT,
@@ -89,7 +90,7 @@ export function AuctionPlayerCard({
       className={`relative aspect-[746/1055] shrink-0 self-start select-none font-display [container-type:inline-size] ${SIZE[size]}`}
     >
       <img
-        src={CARD_BG[player.tier]}
+        src={asset(CARD_BG[player.tier])}
         alt=""
         draggable={false}
         className="pointer-events-none absolute inset-0 h-full w-full"
@@ -131,7 +132,7 @@ export function AuctionPlayerCard({
       >
         {focus && failedSrc !== player.portraitAsset ? (
           <img
-            src={player.portraitAsset}
+            src={asset(player.portraitAsset)}
             alt=""
             onError={() => setFailedSrc(player.portraitAsset)}
             className="absolute max-w-none"

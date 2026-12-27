@@ -58,6 +58,10 @@ export interface AuctionState {
   /** Won but not yet placed on the pitch. */
   unplaced: Record<AuctionSide, string | null>;
   phase: AuctionPhase;
+  /** Goes up with every change, so a late reply never replaces a newer state. */
+  rev?: number;
+  /** Epoch ms when the last XI was completed; the league or knockout is timed from this. */
+  completedAt?: number;
   /** Consecutive unbid/skip resolutions since last award (full cycle → autofill). */
   unbidStreak: number;
 }

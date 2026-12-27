@@ -70,6 +70,8 @@ export interface SimulationDiagnostics {
    * Used by Auction XI for higher totals without re-tuning strength.
    */
   goalRateMultiplier?: number;
+  /** League matches: a level score after 90 minutes stands. */
+  allowDraw?: boolean;
 }
 
 export interface VersusEvent {
@@ -460,7 +462,8 @@ export function simulateVersus(
   let extraTime = false;
   let shootout: VersusResult["shootout"];
 
-  if (home_ === away_) {
+  const mustDecide = !diagnostics?.allowDraw;
+  if (mustDecide && home_ === away_) {
     extraTime = true;
     add(90, "info", "🕐", "neutral", "All level — we go to extra time.");
     runPeriod(90, 120);
@@ -468,7 +471,7 @@ export function simulateVersus(
   }
 
   let needsInteractiveShootout = false;
-  if (home_ === away_) {
+  if (mustDecide && home_ === away_) {
     if (interactive) {
       needsInteractiveShootout = true;
       add(120, "info", "🎯", "neutral", "Still level — penalties decide it.");

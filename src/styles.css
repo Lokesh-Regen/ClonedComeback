@@ -286,6 +286,12 @@
   box-shadow: var(--shadow-deep);
 }
 
+/* Quick taps on the bid buttons must never zoom the page or wait for a second tap. */
+:where(a, button) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 :where(a, button, input):focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 3px;

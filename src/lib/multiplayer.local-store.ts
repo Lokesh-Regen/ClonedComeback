@@ -20,17 +20,18 @@ import { PLAYER_BY_ID, seedFrom, simulateVersus } from "@/game/versus";
 import { UCL_PLAYER_BY_ID, uclStrengthOf } from "@/game/ucl/adapter";
 import {
   createAuctionState,
-  ensureProgress,
-  placeBid,
-  placeWonPlayer,
-  resolveLotTimer,
-  skipLot,
-  takeCurrentLotOnSlot,
+  stepAuction,
   AUCTION_PLAYER_BY_ID,
-  normalizeAuctionState,
+  type AuctionAction,
   type AuctionSide,
   type AuctionState,
 } from "@/game/auction";
+import {
+  auctionLobbyFull,
+  auctionSideForDevice,
+  openGuestSeats,
+  roomAuctionPlayerCount,
+} from "@/lib/auctionRoom";
 
 export type LocalPlayer = {
   id: string;
@@ -314,21 +315,14 @@ export function localJoinRoom(code: string, device: string, name: string) {
   ) {
     return { status: "ok" as const, room };
   }
-  const cap = room.mode === "auction" ? room.auction_player_count ?? 2 : 2;
-  const vName = name.trim().slice(0, 16);
-  if (!room.guest_device) {
-    room.guest_device = device;
-    room.guest_name = vName;
-    room.guest_seen_at = now();
-  } else if (cap >= 3 && !room.seat2_device) {
-    room.seat2_device = device;
-    room.seat2_name = vName;
-  } else if (cap >= 4 && !room.seat3_device) {
-    room.seat3_device = device;
-    room.seat3_name = vName;
-  } else {
-    return { status: "error" as const, message: "That room is already full." };
+  if (room.status !== "lobby") {
+    return { status: "error" as const, message: "That game has already started." };
   }
+  const seat = openGuestSeats(room)[0];
+  if (!seat) return { status: "error" as const, message: "That room is already full." };
+  room[`${seat}_device`] = device;
+  room[`${seat}_name`] = name.trim().slice(0, 16);
+  if (seat === "guest") room.guest_seen_at = now();
   room.updated_at = now();
   save(store);
   return { status: "ok" as const, room };
@@ -365,7 +359,7 @@ export function localRoomSnapshot(roomId: string, device: string) {
     return null;
   }
   if (room.host_device === device) room.host_seen_at = now();
-  else room.guest_seen_at = now();
+  else if (room.guest_device === device) room.guest_seen_at = now();
   room.updated_at = now();
   save(store);
   const picks = store.picks
@@ -572,13 +566,7 @@ export function localRematch(input: {
     room.rematch_request_id = null;
     room.rematch_requested_at = null;
     room.updated_at = now();
-    const seed = seedFrom(`${room.id}:${room.generation}`);
-    store.auctions.push({
-      room_id: room.id,
-      generation: room.generation,
-      state: createAuctionState(seed),
-      updated_at: now(),
-    });
+    store.auctions.push(freshAuction(room));
     save(store);
     return { status: "ok" as const, room };
   }
@@ -963,79 +951,67 @@ function materializeAuctionPicks(store: Store, room: LocalRoom, state: AuctionSt
   write(room.seat3_device, state.squads.seat3);
 }
 
-function auctionSideForDevice(room: LocalRoom, device: string): AuctionSide {
-  if (room.host_device === device) return "host";
-  if (room.guest_device === device) return "guest";
-  if (room.seat2_device === device) return "seat2";
-  if (room.seat3_device === device) return "seat3";
-  throw new Error("Not in this auction.");
+const AUCTION_TEAMS = Array.from({ length: 11 }, (_, i) => `auction:slot:${i}`);
+
+function freshAuction(room: LocalRoom): LocalAuction {
+  return {
+    room_id: room.id,
+    generation: room.generation,
+    state: createAuctionState(
+      seedFrom(`${room.id}:${room.generation}`),
+      undefined,
+      roomAuctionPlayerCount(room),
+    ),
+    updated_at: now(),
+  };
 }
 
-function auctionLobbyCount(room: LocalRoom): number {
-  let n = 1;
-  if (room.guest_device) n += 1;
-  if (room.seat2_device) n += 1;
-  if (room.seat3_device) n += 1;
-  return n;
-}
-
-function auctionContext(roomId: string, device: string, generation: number) {
+/** Read the auction, move it on (with the player's action, if any) and save what changed. */
+export function localAuctionAct(
+  roomId: string,
+  device: string,
+  generation: number,
+  act?: AuctionAction,
+) {
   const store = load();
   const room = store.rooms.find((r) => r.id === roomId);
-  if (
-    !room ||
-    room.mode !== "auction" ||
-    room.generation !== generation ||
-    (room.host_device !== device &&
-      room.guest_device !== device &&
-      room.seat2_device !== device &&
-      room.seat3_device !== device)
-  ) {
+  const side = room && auctionSideForDevice(room, device);
+  if (!room || !side || room.mode !== "auction" || room.generation !== generation) {
     throw new Error("Not in this auction.");
   }
-  const side = auctionSideForDevice(room, device);
   let row = store.auctions.find((a) => a.room_id === roomId && a.generation === generation);
-  if (!row && room.status === "auctioning") {
-    const seed = seedFrom(`${room.id}:${room.generation}`);
-    const pc = room.auction_player_count ?? 2;
-    row = {
-      room_id: room.id,
-      generation: room.generation,
-      state: createAuctionState(seed, undefined, pc),
-      updated_at: now(),
-    };
+  let dirty = touchSeat(room, side);
+  if (!row) {
+    if (room.status !== "auctioning") throw new Error("Auction not started.");
+    row = freshAuction(room);
     store.auctions.push(row);
-    save(store);
+    dirty = true;
   }
-  if (!row) throw new Error("Auction not started.");
-  return { store, room, side, row };
-}
-
-function tickAuction(state: AuctionState): AuctionState {
-  return ensureProgress(resolveLotTimer(normalizeAuctionState(state)));
-}
-
-function saveAuction(
-  store: Store,
-  room: LocalRoom,
-  row: LocalAuction,
-  state: AuctionState,
-) {
-  let next = tickAuction(state);
-  row.state = next;
-  row.updated_at = now();
-  if (next.phase === "complete") {
-    materializeAuctionPicks(store, room, next);
+  const step = stepAuction(row.state, side, act);
+  if (step.changed) {
+    row.state = step.state;
+    row.updated_at = now();
+    dirty = true;
+  }
+  if (step.state.phase === "complete" && room.status === "auctioning") {
+    materializeAuctionPicks(store, room, step.state);
     room.status = "drafting";
-    room.team_ids = SLOTS_PLACEHOLDER;
+    room.team_ids = AUCTION_TEAMS;
     room.updated_at = now();
+    dirty = true;
   }
-  if (room.host_device) room.host_seen_at = room.host_seen_at;
-  save(store);
-  return next;
+  if (dirty) save(store);
+  return { room, side, state: step.state, error: step.error };
 }
 
-const SLOTS_PLACEHOLDER = Array.from({ length: 11 }, (_, i) => `auction:slot:${i}`);
+/** Note that a player is still here, at most every few seconds. True if there is something to save. */
+function touchSeat(room: LocalRoom, side: AuctionSide): boolean {
+  if (side !== "host" && side !== "guest") return false;
+  const key = side === "host" ? "host_seen_at" : "guest_seen_at";
+  if (Date.now() - new Date(room[key] ?? 0).getTime() < 5000) return false;
+  room[key] = now();
+  return true;
+}
 
 export function localStartAuction(roomId: string, device: string) {
   const store = load();
@@ -1049,8 +1025,7 @@ export function localStartAuction(roomId: string, device: string) {
   if (room.status === "auctioning" || room.status === "drafting") {
     return { status: "ok" as const, room };
   }
-  const need = room.auction_player_count ?? 2;
-  if (room.status !== "lobby" || auctionLobbyCount(room) < need) {
+  if (room.status !== "lobby" || !auctionLobbyFull(room)) {
     return { status: "error" as const, message: "Waiting for all players to join." };
   }
   store.auctions = store.auctions.filter((a) => a.room_id !== room.id);
@@ -1059,94 +1034,47 @@ export function localStartAuction(roomId: string, device: string) {
   room.team_ids = [];
   room.started_at = now();
   room.updated_at = now();
-  const seed = seedFrom(`${room.id}:${room.generation}`);
-  const pc = room.auction_player_count ?? 2;
-  store.auctions.push({
-    room_id: room.id,
-    generation: room.generation,
-    state: createAuctionState(seed, undefined, pc),
-    updated_at: now(),
-  });
+  store.auctions.push(freshAuction(room));
   save(store);
   return { status: "ok" as const, room };
 }
 
-export function localAuctionSnapshot(roomId: string, device: string, generation: number) {
-  const { store, room, side, row } = auctionContext(roomId, device, generation);
-  if (room.host_device === device) room.host_seen_at = now();
-  else room.guest_seen_at = now();
-  const state = tickAuction(row.state);
-  if (state !== row.state || state.phase === "complete") {
-    saveAuction(store, room, row, state);
-  } else {
+export function localRestartAuction(roomId: string, device: string, generation: number) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room || room.host_device !== device) {
+    return { status: "error" as const, message: "Only the host can start a new auction." };
+  }
+  if (room.generation !== generation || room.status !== "drafting") {
+    return { status: "error" as const, message: "This game has already moved on." };
+  }
+  store.picks = store.picks.filter((p) => p.room_id !== room.id);
+  store.auctions = store.auctions.filter((a) => a.room_id !== room.id);
+  room.generation += 1;
+  room.status = "auctioning";
+  room.team_ids = [];
+  room.started_at = now();
+  room.updated_at = now();
+  store.auctions.push(freshAuction(room));
+  save(store);
+  return { status: "ok" as const, room };
+}
+
+/** Leaving a 3 or 4 player room: a guest frees the seat, the host closes the lobby. */
+export function localLeaveCup(roomId: string, device: string) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  const side = room && auctionSideForDevice(room, device);
+  if (!room || !side) return { status: "error" as const, message: "Not in this room." };
+  // Once the auction is under way the others play on.
+  if (room.status === "lobby") {
+    if (side === "host") room.status = "closed";
+    else {
+      room[`${side}_device`] = null;
+      room[`${side}_name`] = null;
+    }
     room.updated_at = now();
     save(store);
   }
-  const fresh = load();
-  const auction = fresh.auctions.find(
-    (a) => a.room_id === roomId && a.generation === generation,
-  )!;
-  const roomOut = fresh.rooms.find((r) => r.id === roomId)!;
-  return {
-    status: "ok" as const,
-    room: roomOut,
-    state: auction.state,
-    side,
-    lot: auction.state.pile[0] ? AUCTION_PLAYER_BY_ID[auction.state.pile[0]] ?? null : null,
-  };
-}
-
-export function localAuctionBid(
-  roomId: string,
-  device: string,
-  generation: number,
-  amount: number,
-) {
-  const { store, room, side, row } = auctionContext(roomId, device, generation);
-  let state = tickAuction(row.state);
-  const result = placeBid(state, side, amount);
-  if (!result.ok) return { status: "error" as const, message: result.error, state };
-  state = result.state;
-  saveAuction(store, room, row, state);
-  return { status: "ok" as const, state: load().auctions.find((a) => a.room_id === roomId)!.state, side };
-}
-
-export function localAuctionSkip(roomId: string, device: string, generation: number) {
-  const { store, room, side, row } = auctionContext(roomId, device, generation);
-  let state = tickAuction(row.state);
-  const result = skipLot(state, side);
-  if (!result.ok) return { status: "error" as const, message: result.error, state };
-  state = result.state;
-  saveAuction(store, room, row, state);
-  return { status: "ok" as const, state: load().auctions.find((a) => a.room_id === roomId)!.state, side };
-}
-
-export function localAuctionPlace(
-  roomId: string,
-  device: string,
-  generation: number,
-  slot: SlotId,
-) {
-  const { store, room, side, row } = auctionContext(roomId, device, generation);
-  let state = tickAuction(row.state);
-  const result = placeWonPlayer(state, side, slot);
-  if (!result.ok) return { status: "error" as const, message: result.error, state };
-  state = result.state;
-  saveAuction(store, room, row, state);
-  return { status: "ok" as const, state: load().auctions.find((a) => a.room_id === roomId)!.state, side };
-}
-
-export function localAuctionTakeLot(
-  roomId: string,
-  device: string,
-  generation: number,
-  slot: SlotId,
-) {
-  const { store, room, side, row } = auctionContext(roomId, device, generation);
-  let state = tickAuction(row.state);
-  const result = takeCurrentLotOnSlot(state, side, slot);
-  if (!result.ok) return { status: "error" as const, message: result.error, state };
-  state = result.state;
-  saveAuction(store, room, row, state);
-  return { status: "ok" as const, state: load().auctions.find((a) => a.room_id === roomId)!.state, side };
+  return { status: "ok" as const, room };
 }

@@ -14,9 +14,10 @@ import {
   auctionSkipServer,
   auctionSnapshotServer,
   auctionTakeLotServer,
+  restartAuctionServer,
   startAuctionServer,
 } from "@/lib/auction.functions";
-import type { AuctionState } from "@/game/auction";
+import type { AuctionSide, AuctionState } from "@/game/auction";
 
 export interface Room {
   id: string;
@@ -29,7 +30,7 @@ export interface Room {
   seat2_name?: string | null;
   seat3_device?: string | null;
   seat3_name?: string | null;
-  /** Auction XI lobby size (2 = 33 lots, 3 = 44, 4 = 55). */
+  /** Auction XI room size. */
   auction_player_count?: 2 | 3 | 4;
   status: string;
   team_ids: string[];
@@ -170,86 +171,85 @@ export async function startAuction(roomId: string): Promise<{ room?: Room; error
   return { room: normalize(res.room) };
 }
 
-export async function fetchAuctionSnapshot(
-  roomId: string,
-  generation: number,
-): Promise<{ room: Room; state: AuctionState; side: import("@/game/auction").AuctionSide } | null> {
+type AuctionReply = Awaited<ReturnType<typeof auctionSnapshotServer>>;
+export interface AuctionUpdate {
+  error?: string;
+  room?: Room;
+  state?: AuctionState;
+  side?: AuctionSide;
+  /** Server clock when the reply was sent. */
+  now?: number;
+}
+
+/** A reply that never arrives must not leave the buttons dead. */
+const REPLY_MS = 8000;
+
+async function auctionCall(send: () => Promise<AuctionReply>, failure: string): Promise<AuctionUpdate> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const data = (await auctionSnapshotServer({
-      data: { room: roomId, device: getDeviceId(), generation },
-    })) as {
-      status: string;
-      room?: Room;
-      state?: AuctionState;
-      side?: "host" | "guest";
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timeout")), REPLY_MS);
+    });
+    const res = await Promise.race([send(), late]);
+    return {
+      error: res.message,
+      room: normalize(res.room as unknown as Room),
+      state: res.state,
+      side: res.side,
+      now: res.now,
     };
-    if (data.status !== "ok" || !data.room || !data.state || !data.side) return null;
-    return { room: normalize(data.room), state: data.state, side: data.side };
   } catch {
-    return null;
+    return { error: failure };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-export async function auctionBid(
-  roomId: string,
-  generation: number,
-  amount: number,
-): Promise<{ error?: string; state?: AuctionState }> {
-  try {
-    const res = (await auctionBidServer({
-      data: { room: roomId, device: getDeviceId(), generation, amount },
-    })) as { status: string; message?: string; state?: AuctionState };
-    if (res.status !== "ok") return { error: res.message ?? "Bid failed.", state: res.state };
-    return { state: res.state };
-  } catch {
-    return { error: "Bid failed." };
-  }
-}
+export const fetchAuctionSnapshot = (room: string, generation: number) =>
+  auctionCall(
+    () => auctionSnapshotServer({ data: { room, device: getDeviceId(), generation } }),
+    "No connection to the auction. Trying again…",
+  );
 
-export async function auctionSkip(
-  roomId: string,
+export const auctionBid = (
+  room: string,
   generation: number,
-): Promise<{ error?: string; state?: AuctionState }> {
-  try {
-    const res = (await auctionSkipServer({
-      data: { room: roomId, device: getDeviceId(), generation },
-    })) as { status: string; message?: string; state?: AuctionState };
-    if (res.status !== "ok") return { error: res.message ?? "Skip failed.", state: res.state };
-    return { state: res.state };
-  } catch {
-    return { error: "Skip failed." };
-  }
-}
+  bid: { lot: string; seen: number; raise: 1 | 5 | 10 },
+) =>
+  auctionCall(
+    () => auctionBidServer({ data: { room, device: getDeviceId(), generation, ...bid } }),
+    "Your bid did not get through. Try again.",
+  );
 
-export async function auctionPlace(
-  roomId: string,
-  generation: number,
-  slot: SlotId,
-): Promise<{ error?: string; state?: AuctionState }> {
-  try {
-    const res = (await auctionPlaceServer({
-      data: { room: roomId, device: getDeviceId(), generation, slot },
-    })) as { status: string; message?: string; state?: AuctionState };
-    if (res.status !== "ok") return { error: res.message ?? "Could not place player.", state: res.state };
-    return { state: res.state };
-  } catch {
-    return { error: "Could not place player." };
-  }
-}
+export const auctionSkip = (room: string, generation: number, lot: string) =>
+  auctionCall(
+    () => auctionSkipServer({ data: { room, device: getDeviceId(), generation, lot } }),
+    "Your skip did not get through. Try again.",
+  );
 
-export async function auctionTakeLot(
-  roomId: string,
-  generation: number,
-  slot: SlotId,
-): Promise<{ error?: string; state?: AuctionState }> {
+export const auctionPlace = (room: string, generation: number, slot: SlotId) =>
+  auctionCall(
+    () => auctionPlaceServer({ data: { room, device: getDeviceId(), generation, slot } }),
+    "Could not place the player. Try again.",
+  );
+
+export const auctionTakeLot = (room: string, generation: number, slot: SlotId) =>
+  auctionCall(
+    () => auctionTakeLotServer({ data: { room, device: getDeviceId(), generation, slot } }),
+    "Could not take the player. Try again.",
+  );
+
+/** The host opens a new auction for the same players after a league or knockout. */
+export async function restartAuction(room: Room): Promise<{ room?: Room; error?: string }> {
+  const failure = "Could not start a new auction.";
   try {
-    const res = (await auctionTakeLotServer({
-      data: { room: roomId, device: getDeviceId(), generation, slot },
-    })) as { status: string; message?: string; state?: AuctionState };
-    if (res.status !== "ok") return { error: res.message ?? "Could not take player.", state: res.state };
-    return { state: res.state };
+    const res = (await restartAuctionServer({
+      data: { room: room.id, device: getDeviceId(), generation: room.generation },
+    })) as unknown as RpcResult;
+    if (res.status !== "ok" || !res.room) return { error: res.message ?? failure };
+    return { room: normalize(res.room) };
   } catch {
-    return { error: "Could not take player." };
+    return { error: failure };
   }
 }
 

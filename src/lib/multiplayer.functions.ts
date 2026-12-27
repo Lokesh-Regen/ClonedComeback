@@ -4,6 +4,7 @@ import { generateDraft } from "@/game/engine";
 import { generateUclDraft } from "@/game/ucl/adapter";
 import { createAuctionState } from "@/game/auction";
 import { seedFrom } from "@/game/versus";
+import { auctionSideForDevice, isCupRoom, openGuestSeats } from "@/lib/auctionRoom";
 import type { Tables } from "@/integrations/supabase/types";
 import {
   localCreateRoom,
@@ -11,6 +12,7 @@ import {
   localGetRoom,
   localGetShootout,
   localJoinRoom,
+  localLeaveCup,
   localPickGeneration,
   localRecordGeneration,
   localRegisterPlayer,
@@ -73,8 +75,69 @@ export const createRoomServer = createServerFn({ method: "POST" })
       _mode: data.mode,
     });
     if (error) throw new Error("Unable to create room.");
-    return result;
+    if (data.mode !== "auction" || data.auctionPlayerCount === 2) return result;
+
+    // 3 or 4 players: the room size lives in its own column (migration 0005_auction_seats).
+    const created = result as unknown as { status: string; room?: Tables<"mp_rooms"> };
+    if (created.status !== "ok" || !created.room) return result;
+    const { data: sized, error: sizeError } = await client
+      .from("mp_rooms")
+      .update({ auction_player_count: data.auctionPlayerCount })
+      .eq("id", created.room.id)
+      .select("*")
+      .maybeSingle();
+    if (sizeError || !sized) {
+      await client.from("mp_rooms").update({ status: "closed" }).eq("id", created.room.id);
+      return {
+        status: "error",
+        message: "3 and 4 player rooms are not switched on yet: the game's database needs an update.",
+      };
+    }
+    return { status: "ok", room: sized };
   });
+
+type Admin = Awaited<ReturnType<typeof admin>>;
+
+/** Take the next free seat. Each claim only succeeds while the seat is still empty. */
+async function joinCup(client: Admin, room: Tables<"mp_rooms">, device: string, name: string) {
+  if (auctionSideForDevice(room, device)) return { status: "ok", room };
+  if (room.status !== "lobby") {
+    return { status: "error", message: "That game has already started." };
+  }
+  const seats = {
+    guest: { guest_device: device, guest_name: name, guest_seen_at: new Date().toISOString() },
+    seat2: { seat2_device: device, seat2_name: name },
+    seat3: { seat3_device: device, seat3_name: name },
+  };
+  for (const seat of openGuestSeats(room)) {
+    const { data: joined } = await client
+      .from("mp_rooms")
+      .update(seats[seat])
+      .eq("id", room.id)
+      .eq("status", "lobby")
+      .is(`${seat}_device`, null)
+      .select("*")
+      .maybeSingle();
+    if (joined) return { status: "ok", room: joined };
+  }
+  return { status: "error", message: "That room is already full." };
+}
+
+/** Leaving a 3 or 4 player room: a guest frees the seat, the host closes the lobby. */
+async function leaveCup(client: Admin, room: Tables<"mp_rooms">, device: string) {
+  const side = auctionSideForDevice(room, device);
+  if (!side) return { status: "error", message: "Not in this room." };
+  // Once the auction is under way the others play on.
+  if (room.status !== "lobby") return { status: "ok", room };
+  const changes = {
+    host: { status: "closed" },
+    guest: { guest_device: null, guest_name: null },
+    seat2: { seat2_device: null, seat2_name: null },
+    seat3: { seat3_device: null, seat3_name: null },
+  };
+  await client.from("mp_rooms").update(changes[side]).eq("id", room.id).eq("status", "lobby");
+  return { status: "ok", room };
+}
 
 export const joinRoomServer = createServerFn({ method: "POST" })
   .inputValidator((data) =>
@@ -85,6 +148,13 @@ export const joinRoomServer = createServerFn({ method: "POST" })
       return localJoinRoom(data.code, data.device, data.name);
     }
     const client = await admin();
+    const { data: found } = await client
+      .from("mp_rooms")
+      .select("*")
+      .eq("code", data.code)
+      .neq("status", "closed")
+      .maybeSingle();
+    if (found && isCupRoom(found)) return joinCup(client, found, data.device, data.name);
     const { data: result, error } = await client.rpc("mp_join_room", {
       _code: data.code,
       _device: data.device,
@@ -130,7 +200,12 @@ export const readRoomServer = createServerFn({ method: "POST" })
       _device: data.device,
     });
     if (error) throw new Error("Unable to read room.");
-    return snapshot as { room: Tables<"mp_rooms">; picks: Tables<"mp_picks">[] } | null;
+    if (snapshot) return snapshot as { room: Tables<"mp_rooms">; picks: Tables<"mp_picks">[] };
+    // That routine only knows the host and the first guest.
+    const { data: room } = await client.from("mp_rooms").select("*").eq("id", data.room).maybeSingle();
+    if (!room || !isCupRoom(room) || !auctionSideForDevice(room, data.device)) return null;
+    const { data: picks } = await client.from("mp_picks").select("*").eq("room_id", room.id);
+    return { room, picks: picks ?? [] };
   });
 
 export const submitPickServer = createServerFn({ method: "POST" })
@@ -294,6 +369,9 @@ export const rematchServer = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     if (useLocalMultiplayer()) {
       const room = localGetRoom(data.room);
+      if (room && isCupRoom(room) && data.action === "leave") {
+        return localLeaveCup(data.room, data.device);
+      }
       if (!room || (room.host_device !== data.device && room.guest_device !== data.device)) {
         throw new Error("Not in this room.");
       }
@@ -318,6 +396,9 @@ export const rematchServer = createServerFn({ method: "POST" })
       .select("*")
       .eq("id", data.room)
       .maybeSingle();
+    if (room && isCupRoom(room) && data.action === "leave") {
+      return leaveCup(client, room, data.device);
+    }
     if (!room || (room.host_device !== data.device && room.guest_device !== data.device))
       throw new Error("Not in this room.");
 

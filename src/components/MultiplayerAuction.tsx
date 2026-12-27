@@ -12,7 +12,12 @@ import {
   auctionView,
   auctionSeats,
   isPeleIconChem,
+  placeWonPlayer,
   playerCountOf,
+  raiseBid,
+  skipLot,
+  takeCurrentLotOnSlot,
+  type AuctionAction,
   type AuctionPlayer,
   type AuctionSide,
   type AuctionState,
@@ -25,23 +30,33 @@ import {
   auctionSkip,
   auctionTakeLot,
   fetchAuctionSnapshot,
+  type AuctionUpdate,
   type Room,
 } from "@/lib/multiplayer";
+
+const RAISES = [1, 5, 10] as const;
+type Raise = (typeof RAISES)[number];
+type Move = { move: AuctionAction; send: () => Promise<AuctionUpdate> };
 
 function posLabel(p: AuctionPlayer) {
   return p.positions.join("/");
 }
 
-const LotTimerText = memo(function LotTimerText({ lotEndsAt }: { lotEndsAt: number }) {
-  const [secondsLeft, setSecondsLeft] = useState(() =>
-    Math.max(0, Math.ceil((lotEndsAt - Date.now()) / 1000)),
-  );
+const LotTimerText = memo(function LotTimerText({
+  lotEndsAt,
+  clock,
+}: {
+  lotEndsAt: number;
+  clock: () => number;
+}) {
+  const read = () => Math.max(0, Math.ceil((lotEndsAt - clock()) / 1000));
+  const [secondsLeft, setSecondsLeft] = useState(read);
   useEffect(() => {
-    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((lotEndsAt - Date.now()) / 1000)));
+    const tick = () => setSecondsLeft(read());
     tick();
-    const id = window.setInterval(tick, 1000);
+    const id = window.setInterval(tick, 200);
     return () => window.clearInterval(id);
-  }, [lotEndsAt]);
+  }, [lotEndsAt, clock]);
   return (
     <p className="font-display text-5xl font-bold tabular-nums text-gold">{secondsLeft}</p>
   );
@@ -59,11 +74,10 @@ const AuctionLotCard = memo(function AuctionLotCard({
   activeSeats,
   skips,
   canBid,
+  canSkip,
   canTakeLot,
-  minBid,
   myBudget,
-  busy,
-  bidding,
+  clock,
   onBid,
   onSkip,
 }: {
@@ -78,12 +92,11 @@ const AuctionLotCard = memo(function AuctionLotCard({
   activeSeats: AuctionSide[];
   skips: Record<AuctionSide, boolean>;
   canBid: boolean;
+  canSkip: boolean;
   canTakeLot: boolean;
-  minBid: number;
   myBudget: number;
-  busy: boolean;
-  bidding: boolean;
-  onBid: (amount: number) => void;
+  clock: () => number;
+  onBid: (raise: Raise) => void;
   onSkip: () => void;
 }) {
   const chem = useMemo(() => auctionLotChemPreview(lot, squad), [lot, squad]);
@@ -110,7 +123,7 @@ const AuctionLotCard = memo(function AuctionLotCard({
           {canTakeLot ? (
             <p className="font-display text-5xl font-bold tabular-nums text-gold">—</p>
           ) : (
-            <LotTimerText lotEndsAt={lotEndsAt} />
+            <LotTimerText lotEndsAt={lotEndsAt} clock={clock} />
           )}
         </div>
       </div>
@@ -184,7 +197,7 @@ const AuctionLotCard = memo(function AuctionLotCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">High bid</p>
             <p className="font-display text-2xl font-bold tabular-nums">
-              €{highBid}m
+              {highBid > 0 ? `€${highBid}m` : "No bids yet"}
               {highBidder && (
                 <span className="ml-2 text-[13px] font-medium uppercase tracking-[0.04em] text-muted-foreground">
                   · {highBidder === side ? "You" : seatNames[highBidder]}
@@ -192,36 +205,37 @@ const AuctionLotCard = memo(function AuctionLotCard({
               )}
             </p>
           </div>
-          {highBid === 0 && (
-            <p className="mt-1 text-[13px] text-muted-foreground">Open at €{minBid}m</p>
-          )}
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap gap-2 text-[13px]">
-        {activeSeats
-          .filter((s) => skips[s])
-          .map((s) => (
-            <span
-              key={s}
-              className="rounded-md border border-border px-2 py-1 text-muted-foreground"
-            >
-              {s === side ? "You" : seatNames[s]} skipped
-            </span>
-          ))}
+      {/* Keeps its height when empty, so the buttons below never move under a finger. */}
+      <div className="mt-3 flex min-h-[30px] flex-wrap items-center gap-2 text-[13px]">
+        {skips[side] && canSkip ? (
+          <p className="font-semibold text-gold">Press Skip again to end the countdown.</p>
+        ) : (
+          activeSeats
+            .filter((s) => skips[s])
+            .map((s) => (
+              <span
+                key={s}
+                className="rounded-md border border-border px-2 py-1 text-muted-foreground"
+              >
+                {s === side ? "You" : seatNames[s]} skipped
+              </span>
+            ))
+        )}
       </div>
 
       <div className={`mt-4 grid gap-2 ${canTakeLot ? "grid-cols-1" : "grid-cols-4"}`}>
         {!canTakeLot &&
-          [1, 5, 10].map((inc) => {
-            const amount = highBid + inc;
-            const disabled = busy || !canBid || amount > myBudget;
+          RAISES.map((inc) => {
+            const disabled = !canBid || highBid + inc > myBudget;
             return (
               <button
                 key={inc}
                 type="button"
                 disabled={disabled}
-                onClick={() => onBid(amount)}
+                onClick={() => onBid(inc)}
                 className="btn-gold rounded-md py-3 text-[13px] font-bold uppercase disabled:opacity-40"
               >
                 +€{inc}m
@@ -230,7 +244,7 @@ const AuctionLotCard = memo(function AuctionLotCard({
           })}
         <button
           type="button"
-          disabled={busy || skips[side] || !bidding}
+          disabled={!canSkip}
           onClick={onSkip}
           className="btn-ghost-gold rounded-md py-3 text-[13px] font-medium uppercase disabled:opacity-40"
         >
@@ -251,45 +265,66 @@ export function MultiplayerAuction({
   onComplete: () => void;
 }) {
   const seatNames = useMemo(() => auctionSeatNames(room), [room]);
+  /** What is on screen: the server's state, or our own move until the server confirms it. */
   const [state, setState] = useState<AuctionState | null>(null);
   const [side, setSide] = useState<AuctionSide>("host");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-  const syncSigRef = useRef("");
+  const confirmed = useRef<AuctionState | null>(null);
+  const sending = useRef(false);
+  const queued = useRef<Move | null>(null);
+  const offset = useRef(0);
+  const clock = useCallback(() => Date.now() + offset.current, []);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  const applyState = useCallback((next: AuctionState, nextSide: AuctionSide) => {
-    const sig = auctionSyncSignature(next);
-    if (sig !== syncSigRef.current) {
-      syncSigRef.current = sig;
-      setState(next);
-    }
-    setSide(nextSide);
+  const show = useCallback((next: AuctionState) => {
+    setState((shown) =>
+      shown && auctionSyncSignature(shown) === auctionSyncSignature(next) ? shown : next,
+    );
   }, []);
 
-  const refresh = useCallback(async () => {
-    const snap = await fetchAuctionSnapshot(room.id, room.generation);
-    if (!snap) return;
-    applyState(snap.state, snap.side);
-    if (snap.state.phase === "complete" || snap.room.status === "drafting") {
-      onCompleteRef.current();
-    }
-  }, [room.id, room.generation, applyState]);
+  const accept = useCallback(
+    (update: AuctionUpdate) => {
+      const next = update.state;
+      if (!next || !update.side) return;
+      // Replies can arrive out of order; never go back to an older state.
+      if (confirmed.current && (next.rev ?? 0) < (confirmed.current.rev ?? 0)) return;
+      confirmed.current = next;
+      if (update.now) offset.current = update.now - Date.now();
+      setSide(update.side);
+      show(next);
+      if (next.phase === "complete") onCompleteRef.current();
+    },
+    [show],
+  );
 
-  useEffect(() => {
-    busyRef.current = busy;
-  }, [busy]);
+  const refresh = useCallback(async () => {
+    const update = await fetchAuctionSnapshot(room.id, room.generation);
+    // Our own move is on its way: its reply is newer than this one.
+    if (!sending.current) accept(update);
+  }, [room.id, room.generation, accept]);
 
   useEffect(() => {
     void refresh();
-    const poll = setInterval(() => {
-      if (busyRef.current || document.hidden) return;
-      void refresh().catch(() => undefined);
-    }, 1400);
-    return () => clearInterval(poll);
+    const now = () => {
+      if (!sending.current && !document.hidden) void refresh();
+    };
+    const poll = setInterval(now, 1000);
+    document.addEventListener("visibilitychange", now);
+    return () => {
+      clearInterval(poll);
+      document.removeEventListener("visibilitychange", now);
+    };
   }, [refresh]);
+
+  // Ask for the result the moment the countdown ends instead of waiting for the next poll.
+  const lotEndsAt = state?.lotEndsAt;
+  const counting = state?.phase === "bidding" || state?.phase === "recycle";
+  useEffect(() => {
+    if (!lotEndsAt || !counting) return;
+    const id = setTimeout(() => void refresh(), Math.max(0, lotEndsAt - clock()) + 60);
+    return () => clearTimeout(id);
+  }, [lotEndsAt, counting, clock, refresh]);
 
   const view = useMemo(() => (state ? auctionView(state, side) : null), [state, side]);
   const activeSeats = useMemo(
@@ -311,35 +346,79 @@ export function MultiplayerAuction({
     return [];
   }, [unplaced, soloFinish, view]);
 
+  /** Show the move at once, send it, then settle on whatever the server says. */
   const run = useCallback(
-    async (fn: () => Promise<{ error?: string; state?: AuctionState }>) => {
-      setBusy(true);
-      setError(null);
-      try {
-        const res = await fn();
-        if (res.error) setError(res.error);
-        if (res.state) {
-          applyState(res.state, side);
-          if (res.state.phase === "complete") onCompleteRef.current();
-        } else await refresh();
-      } finally {
-        setBusy(false);
+    async (move: AuctionAction, send: () => Promise<AuctionUpdate>) => {
+      if (sending.current) {
+        // A press while the last one is still travelling goes next instead of getting lost.
+        queued.current = { move, send };
+        return;
       }
+      sending.current = true;
+      let lost = false;
+      let next: Move | null = { move, send };
+      while (next) {
+        setError(null);
+        const guess = confirmed.current && next.move(confirmed.current, side);
+        if (guess?.ok) show(guess.state);
+        const reply = await next.send();
+        if (reply.error) setError(reply.error);
+        if (reply.state) accept(reply);
+        else if (confirmed.current) show(confirmed.current);
+        lost = !reply.state;
+        next = queued.current;
+        queued.current = null;
+      }
+      sending.current = false;
+      if (lost) void refresh();
     },
-    [applyState, refresh, side],
+    [side, show, accept, refresh],
   );
+
+  /** A nervous double tap counts once: it must not raise your own bid or skip the next player. */
+  const lastPress = useRef(0);
+  const doubleTap = () => {
+    const now = performance.now();
+    if (now - lastPress.current < 400) return true;
+    lastPress.current = now;
+    return false;
+  };
+
+  const lotId = view?.lot?.id;
+  const onBid = useCallback(
+    (raise: Raise) => {
+      if (!lotId || !state || doubleTap()) return;
+      const seen = state.highBid;
+      void run(
+        (s, me) => raiseBid(s, me, lotId, seen, raise, clock()),
+        () => auctionBid(room.id, room.generation, { lot: lotId, seen, raise }),
+      );
+    },
+    [lotId, state, run, clock, room.id, room.generation],
+  );
+  const onSkip = useCallback(() => {
+    if (!lotId || doubleTap()) return;
+    void run(
+      (s, me) => skipLot(s, me, clock()),
+      () => auctionSkip(room.id, room.generation, lotId),
+    );
+  }, [lotId, run, clock, room.id, room.generation]);
 
   const onSlotClick = useCallback(
     (slot: SlotId) => {
       if (unplaced) {
-        void run(() => auctionPlace(room.id, room.generation, slot));
-        return;
-      }
-      if (soloFinish) {
-        void run(() => auctionTakeLot(room.id, room.generation, slot));
+        void run(
+          (s, me) => placeWonPlayer(s, me, slot, clock()),
+          () => auctionPlace(room.id, room.generation, slot),
+        );
+      } else if (soloFinish) {
+        void run(
+          (s, me) => takeCurrentLotOnSlot(s, me, slot, clock()),
+          () => auctionTakeLot(room.id, room.generation, slot),
+        );
       }
     },
-    [unplaced, soloFinish, run, room.id, room.generation],
+    [unplaced, soloFinish, run, clock, room.id, room.generation],
   );
 
   if (!view || !state) {
@@ -402,13 +481,12 @@ export function MultiplayerAuction({
             activeSeats={activeSeats}
             skips={view.skips}
             canBid={view.canBid}
+            canSkip={view.canSkip}
             canTakeLot={soloFinish}
-            minBid={view.minBid}
             myBudget={view.myBudget}
-            busy={busy}
-            bidding={bidding}
-            onBid={(amount) => void run(() => auctionBid(room.id, room.generation, amount))}
-            onSkip={() => void run(() => auctionSkip(room.id, room.generation))}
+            clock={clock}
+            onBid={onBid}
+            onSkip={onSkip}
           />
         ) : view.phase === "placing" ? (
           <div className="glass-card rounded-xl p-4 text-center text-sm text-muted-foreground">

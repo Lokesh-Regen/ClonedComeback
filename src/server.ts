@@ -44,12 +44,21 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+/** Pages are always checked for a newer version, so phones do not sit on an old copy of the game. */
+function keepPagesFresh(response: Response): Response {
+  const type = response.headers.get("content-type") ?? "";
+  if (!type.includes("text/html") || response.headers.has("cache-control")) return response;
+  const fresh = new Response(response.body, response);
+  fresh.headers.set("cache-control", "no-cache");
+  return fresh;
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return keepPagesFresh(await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

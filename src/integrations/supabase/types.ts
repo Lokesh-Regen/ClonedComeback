@@ -411,6 +411,7 @@ export type Database = {
       }
       mp_rooms: {
         Row: {
+          auction_player_count: number
           code: string
           created_at: string
           generation: number
@@ -425,6 +426,10 @@ export type Database = {
           rematch_request_id: string | null
           rematch_requested_at: string | null
           rematch_requests: number
+          seat2_device: string | null
+          seat2_name: string | null
+          seat3_device: string | null
+          seat3_name: string | null
           started_at: string | null
           status: string
           team_ids: NonNullable<Json>
@@ -432,6 +437,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          auction_player_count?: number
           code: string
           created_at?: string
           generation?: number
@@ -446,12 +452,17 @@ export type Database = {
           rematch_request_id?: string | null
           rematch_requested_at?: string | null
           rematch_requests?: number
+          seat2_device?: string | null
+          seat2_name?: string | null
+          seat3_device?: string | null
+          seat3_name?: string | null
           started_at?: string | null
           status?: string
           team_ids?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
+          auction_player_count?: number
           code?: string
           created_at?: string
           generation?: number
@@ -466,6 +477,10 @@ export type Database = {
           rematch_request_id?: string | null
           rematch_requested_at?: string | null
           rematch_requests?: number
+          seat2_device?: string | null
+          seat2_name?: string | null
+          seat3_device?: string | null
+          seat3_name?: string | null
           started_at?: string | null
           status?: string
           team_ids?: NonNullable<Json>

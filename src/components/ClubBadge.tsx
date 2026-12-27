@@ -1,4 +1,5 @@
 import { Crest } from "@/components/Crest";
+import { asset } from "@/lib/asset";
 import type { AuctionClub } from "@/game/auction";
 
 /** A club's crest, or a plain shield in its colours when we have no artwork for it. */
@@ -17,7 +18,7 @@ export function ClubBadge({
   if (club.crestAsset) {
     return (
       <img
-        src={club.crestAsset}
+        src={asset(club.crestAsset)}
         alt={club.displayName}
         draggable={false}
         // The pale edge keeps dark or red crests readable on dark and red cards.

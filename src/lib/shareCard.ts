@@ -1,3 +1,4 @@
+import { asset } from "@/lib/asset";
 import { SLOTS, type MatchResult, type Squad } from "@/game/engine";
 import { flagCode, type Player } from "@/game/data";
 import { representedSquadCrests } from "@/game/ucl/primary";
@@ -175,7 +176,7 @@ function loadImage(src: string | null): Promise<HTMLImageElement | null> {
     img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = src;
+    img.src = asset(src);
   });
 }
 

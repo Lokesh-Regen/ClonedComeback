@@ -1,3 +1,5 @@
+import { asset } from "@/lib/asset";
+
 export function Crest({
   src,
   alt,
@@ -15,7 +17,7 @@ export function Crest({
   const light = src.includes("juventus");
   return (
     <img
-      src={src}
+      src={asset(src)}
       alt={alt}
       loading="lazy"
       width={size}

@@ -47,6 +47,9 @@ import {
 import {
   auctionLobbyFull,
   auctionLobbyPlayerCount,
+  auctionSeatNames,
+  auctionSideForDevice,
+  isCupRoom,
   roomAuctionPlayerCount,
 } from "@/lib/auctionRoom";
 import {
@@ -77,6 +80,7 @@ import {
 } from "@/lib/rivals";
 import { MultiplayerShootout } from "@/components/MultiplayerShootout";
 import { MultiplayerAuction } from "@/components/MultiplayerAuction";
+import { AuctionCup } from "@/components/AuctionCup";
 import { LivePenaltyOverlay } from "@/components/LivePenaltyOverlay";
 import { tally as tallyShootout } from "@/game/shootout";
 import {
@@ -303,7 +307,8 @@ function Versus() {
   }
 
   const me: Side = room.host_device === device ? "home" : "away";
-  const myName = me === "home" ? room.host_name : (room.guest_name ?? name);
+  const mySeat = auctionSideForDevice(room, device);
+  const myName = mySeat ? auctionSeatNames(room)[mySeat] : name;
   const oppName = me === "home" ? (room.guest_name ?? "Opponent") : room.host_name;
   const oppDevice = me === "home" ? room.guest_device : room.host_device;
 
@@ -348,6 +353,20 @@ function Versus() {
         myName={myName}
         onComplete={() => {
           void refresh(room.id).then(() => setStage("review"));
+        }}
+      />
+    );
+  }
+
+  if (isCupRoom(room)) {
+    return (
+      <AuctionCup
+        key={`${room.id}:${room.generation}:cup`}
+        room={room}
+        onRestart={(next) => {
+          setRoom(next);
+          setPicks([]);
+          setStage("auction");
         }}
       />
     );
@@ -511,6 +530,12 @@ function NameGate({
 
 /* ---------------- menu ---------------- */
 
+const AUCTION_FORMATS = {
+  2: "One match decides it.",
+  3: "A league: everyone plays everyone, and the top of the table wins.",
+  4: "A knockout: two semi-finals and a final.",
+} as const;
+
 function Menu({
   name,
   mode,
@@ -576,22 +601,23 @@ function Menu({
 
         {mode === "auction" && (
           <div className="glass-card mt-4 rounded-lg p-3">
-            <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">Players</p>
-            <div className="mt-2 grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-3 gap-1">
               {([2, 3, 4] as const).map((n) => (
                 <button
                   key={n}
                   type="button"
+                  aria-pressed={auctionPlayerCount === n}
                   disabled={busy}
                   onClick={() => onAuctionPlayerCountChange(n)}
-                  className={`rounded-md py-2 text-xs font-bold uppercase tracking-wide ${
+                  className={`min-h-11 rounded-md py-2 text-xs font-bold uppercase tracking-wide ${
                     auctionPlayerCount === n ? "bg-gold text-background" : "text-muted-foreground"
                   }`}
                 >
-                  {n} · {n === 2 ? "33" : n === 3 ? "44" : "55"} lots
+                  {n} players
                 </button>
               ))}
             </div>
+            <p className="mt-3 text-[13px] text-muted-foreground">{AUCTION_FORMATS[auctionPlayerCount]}</p>
           </div>
         )}
 
@@ -700,7 +726,7 @@ function Lobby({
         )}
         {room.mode === "auction" && (
           <p className="mt-2 text-xs uppercase tracking-[0.04em] text-gold">
-            Auction XI · €100m · {need} players · {need === 2 ? "33" : need === 3 ? "44" : "55"} lots
+            Auction XI · €100m · {need} players
           </p>
         )}
 

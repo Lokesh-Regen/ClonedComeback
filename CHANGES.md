@@ -6,7 +6,31 @@
 2. Keep your own `.env`. It is not included here, and neither is `node_modules`.
 3. Run `npm install`, then `npm run dev`.
 
-No packages or database migrations were added.
+4. **Before you deploy, update the database once.** Open the Supabase SQL editor and run the contents of `drizzle/migrations/0005_auction_seats.sql`. It adds five columns to `mp_rooms` and changes no existing data. Without it, two-player rooms still work, but three- and four-player rooms refuse to open and say why.
+5. Deploy as usual. Players only see these changes after that.
+
+No packages were added.
+
+## Auction for 3 and 4 players
+
+- Three- and four-player rooms now really hold three and four people online. Before, only the local version did.
+- **3 players:** a league. Everyone plays everyone once, so two matches each. Win 3 points, draw 1. Order: points, goal difference, goals scored, the match between the two teams, then better chances created (xG).
+- **4 players:** a random draw, two semi-finals and a final. Level matches go to extra time and penalties.
+- Everyone watches every match at the same moment, including players who are out. Reloading and joining with the same code brings you back to the current match.
+- At the end the host can start a new auction with the same players.
+- These games are not saved to the Hall of Rivals, which only knows one-against-one.
+- The rules are in `src/game/auction/cup.ts`, the screens in `src/components/AuctionCup.tsx`.
+
+## Auction fixes
+
+- **Bids got lost or needed a second tap.** Every player's routine refresh also saved the auction, so it could overwrite a bid made a moment earlier. Now only real changes are saved, and never over a newer state. A bid shows at once, and tops the price that stands when it arrives.
+- **Skip works again after a new bid.** If you skipped and someone then bids, press Skip again to end the countdown. With more than two players it ends when all the others have skipped.
+- The highest bidder can no longer skip out of their own bid.
+- The number of lots is gone from the menu and the lobby.
+
+## Old pictures on phones
+
+- Phones were told to keep every picture for a year, so they went on showing the old Lampard photo and the old silver card. Picture addresses now carry a version that changes with the files (`src/lib/asset.ts`, `vite.config.ts`), and pages are always checked for a newer version (`src/server.ts`).
 
 ## New look
 
