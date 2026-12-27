@@ -5,13 +5,12 @@ import { representedSquadCrests } from "@/game/ucl/primary";
 export const SHARE_W = 1080;
 export const SHARE_H = 1920;
 
-const GOLD = "#f0cf7a";
-const GOLD_DEEP = "#c9a03c";
-const SOFT = "rgba(240,230,205,0.72)";
-const MUTED = "rgba(226,222,210,0.45)";
+const GOLD = "#ff9a3d";
+const SOFT = "rgba(251,250,244,0.85)";
+const MUTED = "rgba(251,250,244,0.72)";
 
-const display = (w: number, s: number) => `${w} ${s}px Cinzel, Georgia, serif`;
-const body = (w: number, s: number) => `${w} ${s}px "Inter Tight", system-ui, sans-serif`;
+const display = (w: number, s: number) => `${w} ${s}px "Saira Extra Condensed", "Arial Narrow", sans-serif`;
+const body = (w: number, s: number) => `${w} ${s}px "Figtree", system-ui, sans-serif`;
 
 function setSpacing(ctx: CanvasRenderingContext2D, px: number) {
   try {
@@ -19,13 +18,6 @@ function setSpacing(ctx: CanvasRenderingContext2D, px: number) {
   } catch {
     /* unsupported */
   }
-}
-
-function goldFill(ctx: CanvasRenderingContext2D, y: number, h: number) {
-  const g = ctx.createLinearGradient(0, y - h, 0, y + h * 0.3);
-  g.addColorStop(0, "#f8e6b4");
-  g.addColorStop(1, GOLD_DEEP);
-  return g;
 }
 
 function text(
@@ -47,9 +39,9 @@ function text(
 
 function rule(ctx: CanvasRenderingContext2D, x1: number, x2: number, y: number, alpha = 0.28) {
   const g = ctx.createLinearGradient(x1, 0, x2, 0);
-  g.addColorStop(0, "rgba(240,207,122,0)");
-  g.addColorStop(0.5, `rgba(240,207,122,${alpha})`);
-  g.addColorStop(1, "rgba(240,207,122,0)");
+  g.addColorStop(0, "rgba(255,154,61,0)");
+  g.addColorStop(0.5, `rgba(255,154,61,${alpha})`);
+  g.addColorStop(1, "rgba(255,154,61,0)");
   ctx.fillStyle = g;
   ctx.fillRect(x1, y, x2 - x1, 1.5);
 }
@@ -91,13 +83,12 @@ function drawPitch(
   ctx.save();
   roundRect(ctx, x, y, w, h, 26);
   ctx.clip();
-  const g = ctx.createRadialGradient(x + w / 2, y, 20, x + w / 2, y + h, h);
-  g.addColorStop(0, "#123726");
-  g.addColorStop(1, "#07120f");
-  ctx.fillStyle = g;
-  ctx.fillRect(x, y, w, h);
+  for (let i = 0; i < 10; i++) {
+    ctx.fillStyle = i % 2 ? "#1f7639" : "#258241";
+    ctx.fillRect(x, y + (h * i) / 10, w, h / 10 + 1);
+  }
 
-  ctx.strokeStyle = "rgba(255,255,255,0.10)";
+  ctx.strokeStyle = "rgba(251,250,244,0.45)";
   ctx.lineWidth = 2;
   ctx.strokeRect(x + 18, y + 18, w - 36, h - 36);
   ctx.beginPath();
@@ -111,7 +102,7 @@ function drawPitch(
 
   ctx.save();
   roundRect(ctx, x, y, w, h, 26);
-  ctx.strokeStyle = "rgba(240,207,122,0.30)";
+  ctx.strokeStyle = "rgba(255,154,61,0.30)";
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.restore();
@@ -151,7 +142,7 @@ function drawPitch(
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(240,207,122,0.55)";
+    ctx.strokeStyle = "rgba(255,154,61,0.55)";
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
@@ -201,10 +192,10 @@ export async function renderShareCard(opts: {
 
   if (typeof document !== "undefined" && document.fonts) {
     await Promise.all([
-      document.fonts.load('900 64px "Cinzel"'),
-      document.fonts.load('700 48px "Cinzel"'),
-      document.fonts.load('300 20px "Inter Tight"'),
-      document.fonts.load('500 22px "Inter Tight"'),
+      document.fonts.load('900 64px "Saira Extra Condensed"'),
+      document.fonts.load('700 48px "Saira Extra Condensed"'),
+      document.fonts.load('300 20px "Figtree"'),
+      document.fonts.load('500 22px "Figtree"'),
     ]).catch(() => undefined);
   }
 
@@ -215,22 +206,22 @@ export async function renderShareCard(opts: {
   if (!ctx) throw new Error("Canvas is unavailable");
 
   // background
-  ctx.fillStyle = "#07080b";
+  ctx.fillStyle = "#0f3a24";
   ctx.fillRect(0, 0, SHARE_W, SHARE_H);
   const night = ctx.createLinearGradient(0, 0, 0, SHARE_H);
-  night.addColorStop(0, "rgba(24,28,38,1)");
-  night.addColorStop(0.5, "rgba(11,13,18,1)");
-  night.addColorStop(1, "rgba(6,7,10,1)");
+  night.addColorStop(0, "#17512f");
+  night.addColorStop(0.5, "#0f3a24");
+  night.addColorStop(1, "#0b2c1b");
   ctx.fillStyle = night;
   ctx.fillRect(0, 0, SHARE_W, SHARE_H);
   const flood = ctx.createRadialGradient(SHARE_W / 2, -140, 60, SHARE_W / 2, 420, 900);
-  flood.addColorStop(0, "rgba(240,207,122,0.16)");
-  flood.addColorStop(1, "rgba(240,207,122,0)");
+  flood.addColorStop(0, "rgba(255,154,61,0.16)");
+  flood.addColorStop(1, "rgba(255,154,61,0)");
   ctx.fillStyle = flood;
   ctx.fillRect(0, 0, SHARE_W, 1100);
 
   ctx.save();
-  ctx.strokeStyle = "rgba(240,207,122,0.18)";
+  ctx.strokeStyle = "rgba(255,154,61,0.18)";
   ctx.lineWidth = 2;
   roundRect(ctx, 34, 34, SHARE_W - 68, SHARE_H - 68, 28);
   ctx.stroke();
@@ -256,7 +247,7 @@ export async function renderShareCard(opts: {
   );
   text(ctx, "THE COMEBACK", CX, 232, {
     font: display(900, 68),
-    fill: goldFill(ctx, 232, 68),
+    fill: GOLD,
     align: "center",
     spacing: 12,
   });
@@ -277,7 +268,7 @@ export async function renderShareCard(opts: {
   roundRect(ctx, M, boxY, SHARE_W - M * 2, boxH, 22);
   ctx.fillStyle = "rgba(255,255,255,0.035)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(240,207,122,0.22)";
+  ctx.strokeStyle = "rgba(255,154,61,0.22)";
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.restore();
@@ -308,7 +299,7 @@ export async function renderShareCard(opts: {
     boxY + 150,
     {
       font: display(900, 76),
-      fill: goldFill(ctx, boxY + 150, 76),
+      fill: GOLD,
       align: "center",
     },
   );
@@ -393,7 +384,7 @@ export async function renderShareCard(opts: {
   });
   text(ctx, String(rating), leftC, statY + 66, {
     font: display(900, 58),
-    fill: goldFill(ctx, statY + 66, 58),
+    fill: GOLD,
     align: "center",
   });
   text(ctx, "CHEMISTRY", rightC, statY, {
@@ -404,7 +395,7 @@ export async function renderShareCard(opts: {
   });
   text(ctx, String(chem), rightC, statY + 66, {
     font: display(900, 58),
-    fill: goldFill(ctx, statY + 66, 58),
+    fill: GOLD,
     align: "center",
   });
 
@@ -464,7 +455,7 @@ export async function renderShareCard(opts: {
   rule(ctx, M + 200, SHARE_W - M - 200, SHARE_H - 118, 0.22);
   text(ctx, "Designed by Loke", CX, SHARE_H - 70, {
     font: body(300, 22),
-    fill: "rgba(240,207,122,0.45)",
+    fill: "rgba(255,154,61,0.45)",
     align: "center",
     spacing: 3,
   });

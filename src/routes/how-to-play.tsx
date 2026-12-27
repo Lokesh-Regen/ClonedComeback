@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import stadium from "@/assets/stadium-night.jpg";
+import { StadiumBackdrop } from "@/components/GameUI";
 
 export const Route = createFileRoute("/how-to-play")({
   head: () => ({
@@ -30,16 +30,15 @@ const RULES = [
 
 function Rules() {
   return (
-    <main className="relative min-h-screen">
-      <img src={stadium} alt="" loading="lazy" width={1920} height={1088} className="absolute inset-0 h-full w-full object-cover opacity-40" />
-      <div className="absolute inset-0" style={{ background: "var(--gradient-night)" }} />
+    <main className="theme-night relative min-h-screen">
+      <StadiumBackdrop />
       <div className="relative z-10 mx-auto flex min-h-screen max-w-xl flex-col justify-center px-6 py-16">
-        <h1 className="text-gradient-gold font-display text-3xl font-bold tracking-tight">The Rules</h1>
-        <div className="glass-card animate-rise mt-6 rounded-xl p-6">
+        <h1 className="text-gradient-gold font-display text-5xl font-bold tracking-tight">The Rules</h1>
+        <div className="glass-card animate-screen mt-6 rounded-xl p-6">
           <ul className="space-y-4">
             {RULES.map((r, i) => (
               <li key={r} className="flex gap-4 text-sm leading-relaxed text-foreground/85">
-                <span className="font-display text-xs text-gold">{String(i + 1).padStart(2, "0")}</span>
+                <span className="font-display text-base text-gold">{String(i + 1).padStart(2, "0")}</span>
                 {r}
               </li>
             ))}
@@ -47,11 +46,11 @@ function Rules() {
         </div>
         <Link
           to="/play"
-          className="btn-gold mt-8 rounded-md px-8 py-4 text-center font-display text-sm font-bold uppercase"
+          className="btn-gold mt-8 rounded-md px-8 py-4 text-center font-display text-lg font-bold uppercase"
         >
           Start Draft
         </Link>
-        <Link to="/" className="mt-4 text-center text-[11px] uppercase tracking-[0.3em] text-muted-foreground hover:text-gold">
+        <Link to="/" className="mt-4 text-center text-[13px] uppercase tracking-[0.04em] text-muted-foreground hover:text-gold">
           Home
         </Link>
       </div>

@@ -33,6 +33,8 @@ export const AUCTION_MASTER_POOL: AuctionPlayer[] = AUCTION_CATALOG.map((row) =>
     slotGroup: row.slot,
     careerProfileId,
     clubIds: knownClubs(row.clubs),
+    careerClubIds: row.clubs,
+    now: row.now,
     portraitAsset: row.portraitAsset ?? `/assets/auction/portraits/${careerProfileId}.jpg`,
   };
 });

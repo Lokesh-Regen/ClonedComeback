@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUCTION_MASTER_POOL, auctionCardFaceStats } from "./index";
+import { AUCTION_MASTER_POOL, auctionCardFaceStats, auctionCardStatRows } from "./index";
 
 describe("auctionCardFaceStats", () => {
   it("keeps six face stats in range while ovr stays on the player row", () => {
@@ -17,5 +17,12 @@ describe("auctionCardFaceStats", () => {
     const cb = AUCTION_MASTER_POOL.find((p) => p.slotGroup === "LCB" && p.ovr >= 88)!;
     expect(auctionCardFaceStats(st).sho).toBeGreaterThan(auctionCardFaceStats(cb).sho);
     expect(auctionCardFaceStats(cb).def).toBeGreaterThan(auctionCardFaceStats(st).def);
+  });
+
+  it("prints goalkeeper names for goalkeepers only", () => {
+    for (const p of AUCTION_MASTER_POOL) {
+      const first = auctionCardStatRows(p)[0]!.label;
+      expect(first, p.name).toBe(p.slotGroup === "GK" ? "DIV" : "PAC");
+    }
   });
 });

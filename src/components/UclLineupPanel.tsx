@@ -36,13 +36,13 @@ export function UclLineupPanel({ squad, title = "Your XI" }: { squad: Squad; tit
   return (
     <div className="glass-card grid grid-cols-[11fr_9fr] gap-3 rounded-xl p-3 sm:gap-4">
       <div className="min-w-0">
-        <p className="text-[9px] uppercase tracking-[0.3em] text-gold-soft/70">{title}</p>
+        <p className="text-xs uppercase tracking-[0.04em] text-gold-soft/70">{title}</p>
         <div className="mt-1.5 space-y-[3px]">
           {SLOTS.map((s) => {
             const p = squad[s.id];
             return (
-              <div key={s.id} className="flex items-baseline gap-2 text-[11px] leading-tight">
-                <span className="w-8 shrink-0 text-[9px] uppercase tracking-wider text-gold">
+              <div key={s.id} className="flex items-baseline gap-2 text-[13px] leading-tight">
+                <span className="w-8 shrink-0 text-xs uppercase tracking-wider text-gold">
                   {s.label}
                 </span>
                 <span
@@ -58,15 +58,15 @@ export function UclLineupPanel({ squad, title = "Your XI" }: { squad: Squad; tit
         </div>
       </div>
       <div className="min-w-0">
-        <p className="text-[9px] uppercase tracking-[0.3em] text-gold-soft/70">Club Cores</p>
+        <p className="text-xs uppercase tracking-[0.04em] text-gold-soft/70">Club Cores</p>
         {shown.length === 0 ? (
-          <p className="mt-2 text-[10px] text-muted-foreground/60">—</p>
+          <p className="mt-2 text-xs text-muted-foreground/60">—</p>
         ) : (
           <div className="mt-1.5 space-y-[3px]">
             {shown.map((c) => {
               const club = UCL_CLUB_BY_ID[c.clubId];
               return (
-                <div key={c.clubId} className="flex items-center gap-1.5 text-[11px] leading-tight">
+                <div key={c.clubId} className="flex items-center gap-1.5 text-[13px] leading-tight">
                   <Crest
                     src={club?.crestAsset ?? ""}
                     alt={club?.displayName ?? c.clubId}
@@ -79,7 +79,7 @@ export function UclLineupPanel({ squad, title = "Your XI" }: { squad: Squad; tit
                 </div>
               );
             })}
-            {hidden > 0 && <p className="text-[9px] text-muted-foreground">+{hidden} more</p>}
+            {hidden > 0 && <p className="text-xs text-muted-foreground">+{hidden} more</p>}
           </div>
         )}
       </div>

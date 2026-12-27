@@ -84,11 +84,11 @@ export function ShareResult({
           void generate();
         }}
         disabled={busy}
-        className="btn-gold w-full rounded-md py-4 font-display text-sm font-bold uppercase"
+        className="btn-gold w-full rounded-md py-4 font-display text-lg font-bold uppercase"
       >
         {busy ? "Creating…" : "📤 Share Result"}
       </button>
-      {error && <p className="text-center text-[11px] text-destructive">{error}</p>}
+      {error && <p className="text-center text-[13px] text-destructive">{error}</p>}
 
       {url && (
         <div
@@ -109,19 +109,19 @@ export function ShareResult({
             />
             <button
               onClick={share}
-              className="btn-gold rounded-md py-3 font-display text-xs font-bold uppercase"
+              className="btn-gold rounded-md py-3 font-display text-base font-bold uppercase"
             >
               Share…
             </button>
             <button
               onClick={save}
-              className="btn-ghost-gold rounded-md py-3 text-[11px] font-medium uppercase"
+              className="btn-ghost-gold rounded-md py-3 text-[13px] font-medium uppercase"
             >
               Save Image
             </button>
             <button
               onClick={close}
-              className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground transition-colors hover:text-gold"
+              className="text-xs uppercase tracking-[0.04em] text-muted-foreground transition-colors hover:text-gold"
             >
               Close
             </button>

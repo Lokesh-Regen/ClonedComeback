@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import stadium from "@/assets/stadium-night.jpg";
+import { StadiumBackdrop } from "@/components/GameUI";
 import { Flag } from "@/components/Flag";
 import {
   RANKED_MIN_GAMES,
@@ -71,24 +71,16 @@ function Rivals() {
   }, []);
 
   return (
-    <main className="relative min-h-screen">
-      <img
-        src={stadium}
-        alt=""
-        loading="lazy"
-        width={1920}
-        height={1088}
-        className="fixed inset-0 h-full w-full object-cover opacity-20"
-      />
-      <div className="fixed inset-0" style={{ background: "var(--gradient-night)" }} />
+    <main className="theme-night relative min-h-screen">
+      <StadiumBackdrop />
 
       <div className="relative z-10 mx-auto max-w-md px-5 py-12">
         <div className="animate-screen text-center">
-          <p className="text-[10px] uppercase tracking-[0.45em] text-gold-soft/70">Friend Mode</p>
-          <h1 className="text-gradient-gold mt-3 font-display text-4xl font-black leading-tight">
+          <p className="text-xs uppercase tracking-[0.04em] text-gold-soft/70">Friend Mode</p>
+          <h1 className="text-gradient-gold mt-3 font-display text-6xl font-black leading-tight">
             HALL OF RIVALS
           </h1>
-          <p className="mt-3 text-xs leading-relaxed text-foreground/60">
+          <p className="mt-3 text-xs leading-relaxed text-foreground/90">
             Every head-to-head draft counts. {RANKED_MIN_GAMES} games to enter the rankings.
           </p>
         </div>
@@ -98,7 +90,7 @@ function Rivals() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`rounded-md py-2.5 text-[9px] font-bold uppercase tracking-[0.12em] transition-colors sm:text-[10px] ${
+              className={`rounded-md py-2.5 text-xs font-bold uppercase tracking-[0.04em] transition-colors sm:text-xs ${
                 tab === t.id ? "btn-gold" : "text-muted-foreground hover:text-gold"
               }`}
             >
@@ -108,7 +100,7 @@ function Rivals() {
         </div>
 
         {failed && (
-          <p className="mt-8 text-center text-[11px] text-muted-foreground">
+          <p className="mt-8 text-center text-[13px] text-muted-foreground">
             The rival records are unavailable right now.
           </p>
         )}
@@ -120,13 +112,13 @@ function Rivals() {
         <div className="mt-10 space-y-3">
           <Link
             to="/versus"
-            className="btn-gold block rounded-md py-4 text-center font-display text-sm font-bold uppercase"
+            className="btn-gold block rounded-md py-4 text-center font-display text-lg font-bold uppercase"
           >
             Play vs Enemy
           </Link>
           <Link
             to="/"
-            className="btn-ghost-gold block rounded-md py-3 text-center text-[11px] font-medium uppercase"
+            className="btn-ghost-gold block rounded-md py-3 text-center text-[13px] font-medium uppercase"
           >
             Home
           </Link>
@@ -161,7 +153,7 @@ function Medal({ rank, size = 16 }: { rank: number; size?: number }) {
 
 function Loading({ text }: { text: string }) {
   return (
-    <p className="mt-8 text-center text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+    <p className="mt-8 text-center text-xs uppercase tracking-[0.04em] text-muted-foreground">
       {text}
     </p>
   );
@@ -171,7 +163,7 @@ function Rankings({ ranked, me }: { ranked: RivalPlayer[] | null; me: RivalPlaye
   if (ranked === null) return <Loading text="Reading the records…" />;
   if (ranked.length === 0)
     return (
-      <p className="mt-8 text-center text-[11px] leading-relaxed text-muted-foreground">
+      <p className="mt-8 text-center text-[13px] leading-relaxed text-muted-foreground">
         No one has played {RANKED_MIN_GAMES} friend matches yet. The board is yours to claim.
       </p>
     );
@@ -195,18 +187,18 @@ function Rankings({ ranked, me }: { ranked: RivalPlayer[] | null; me: RivalPlaye
               style={{ animationDelay: `${idx * 70}ms` }}
             >
               <Medal rank={idx} size={idx === 0 ? 22 : 18} />
-              <p className="mt-2 truncate font-display text-[11px] font-bold text-foreground">
+              <p className="mt-2 truncate font-display text-[13px] font-bold text-foreground">
                 {p.permanent_name}
               </p>
-              <p className="text-gradient-gold font-display text-2xl font-black">{p.wins}</p>
-              <p className="text-[8px] uppercase tracking-[0.2em] text-muted-foreground">wins</p>
+              <p className="text-gradient-gold font-display text-4xl font-black">{p.wins}</p>
+              <p className="text-[11px] uppercase tracking-[0.04em] text-muted-foreground">wins</p>
             </div>
           );
         })}
       </div>
 
       <div className="mt-6 space-y-2">
-        <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.5rem_2.5rem_3rem] items-end gap-1.5 px-3 pb-1 text-[7px] uppercase tracking-[0.08em] text-muted-foreground/80 sm:gap-2 sm:text-[9px]">
+        <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.5rem_2.5rem_3rem] items-end gap-1.5 px-3 pb-1 text-[11px] uppercase tracking-[0.08em] text-muted-foreground/80 sm:gap-2 sm:text-xs">
           <span className="text-center">#</span>
           <span className="min-w-0">Rival</span>
           <span className="text-center">W</span>
@@ -218,7 +210,7 @@ function Rankings({ ranked, me }: { ranked: RivalPlayer[] | null; me: RivalPlaye
         ))}
         {me && !inBoard && (
           <div className="pt-3">
-            <p className="mb-1.5 px-3 text-[8px] uppercase tracking-[0.2em] text-muted-foreground">
+            <p className="mb-1.5 px-3 text-[11px] uppercase tracking-[0.04em] text-muted-foreground">
               You ·{" "}
               {RANKED_MIN_GAMES - me.games > 0
                 ? `${RANKED_MIN_GAMES - me.games} games to rank`
@@ -247,18 +239,18 @@ function Row({
     <div
       style={{ animationDelay: `${Math.min(delay, 800)}ms` }}
       className={`animate-event grid grid-cols-[1.5rem_minmax(0,1fr)_2.5rem_2.5rem_3rem] items-center gap-1.5 rounded-lg border px-3 py-3 sm:gap-2 ${
-        isMe ? "border-gold/60 bg-gold/5" : "border-border/60 bg-background/40"
+        isMe ? "border-gold/60 bg-gold/5" : "border-border/60 bg-panel"
       }`}
     >
       <span className="text-center font-display text-[12px] font-bold text-muted-foreground">
         {rank ?? "—"}
       </span>
-      <span className="min-w-0 truncate font-display text-xs font-bold text-foreground sm:text-sm">
+      <span className="min-w-0 truncate font-display text-lg font-bold text-foreground">
         {p.permanent_name}
       </span>
-      <span className="text-center font-display text-sm font-bold text-gold">{p.wins}</span>
-      <span className="text-center text-[11px] text-muted-foreground">{p.games}</span>
-      <span className="text-center text-[11px] text-muted-foreground">
+      <span className="text-center font-display text-lg font-bold text-gold">{p.wins}</span>
+      <span className="text-center text-[13px] text-muted-foreground">{p.games}</span>
+      <span className="text-center text-[13px] text-muted-foreground">
         {p.current_streak > 0 ? `🔥${p.current_streak}` : "—"}
       </span>
     </div>
@@ -269,7 +261,7 @@ function Friends({ friends }: { friends: RivalFriend[] | null }) {
   if (friends === null) return <Loading text="Finding your rivals…" />;
   if (friends.length === 0)
     return (
-      <p className="mt-8 text-center text-[11px] leading-relaxed text-muted-foreground">
+      <p className="mt-8 text-center text-[13px] leading-relaxed text-muted-foreground">
         You haven't faced anyone yet. Create a room and send the code to a friend.
       </p>
     );
@@ -280,17 +272,17 @@ function Friends({ friends }: { friends: RivalFriend[] | null }) {
         <div
           key={f.player.id}
           style={{ animationDelay: `${Math.min(i * 45, 800)}ms` }}
-          className="animate-event rounded-lg border border-border/60 bg-background/40 px-4 py-3"
+          className="animate-event rounded-lg border border-border/60 bg-panel px-4 py-3"
         >
           <div className="flex items-center gap-3">
-            <span className="min-w-0 flex-1 truncate font-display text-sm font-bold text-foreground">
+            <span className="min-w-0 flex-1 truncate font-display text-lg font-bold text-foreground">
               {f.player.permanent_name}
             </span>
-            <span className="font-display text-sm font-bold text-gold">
+            <span className="font-display text-lg font-bold text-gold">
               {f.won}–{f.played - f.won - f.lost}–{f.lost}
             </span>
           </div>
-          <div className="mt-1.5 flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+          <div className="mt-1.5 flex items-center gap-2 text-xs uppercase tracking-[0.04em] text-muted-foreground">
             <span>{f.played} played</span>
             <span>·</span>
             <span
@@ -307,7 +299,7 @@ function Friends({ friends }: { friends: RivalFriend[] | null }) {
           </div>
         </div>
       ))}
-      <p className="pt-2 text-center text-[9px] uppercase tracking-[0.2em] text-muted-foreground/70">
+      <p className="pt-2 text-center text-xs uppercase tracking-[0.04em] text-muted-foreground/70">
         Won – Drew – Lost
       </p>
     </div>
@@ -319,7 +311,7 @@ function MyRecord({ me, friends }: { me: RivalPlayer | null; friends: RivalFrien
 
   if (!me)
     return (
-      <p className="mt-8 text-center text-[11px] leading-relaxed text-muted-foreground">
+      <p className="mt-8 text-center text-[13px] leading-relaxed text-muted-foreground">
         Play your first friend match to open your record.
       </p>
     );
@@ -329,10 +321,10 @@ function MyRecord({ me, friends }: { me: RivalPlayer | null; friends: RivalFrien
   return (
     <div className="mt-8">
       <div className="glass-card rounded-xl p-5 text-center">
-        <p className="text-[9px] uppercase tracking-[0.35em] text-muted-foreground">
+        <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
           Permanent name
         </p>
-        <p className="text-gradient-gold mt-1 font-display text-2xl font-black">
+        <p className="text-gradient-gold mt-1 font-display text-4xl font-black">
           {me.permanent_name}
         </p>
       </div>
@@ -347,8 +339,8 @@ function MyRecord({ me, friends }: { me: RivalPlayer | null; friends: RivalFrien
       </div>
 
       <div className="mt-4 space-y-2">
-        <div className="flex items-center gap-3 rounded-lg border border-gold/40 px-4 py-3">
-          <span className="text-[9px] uppercase tracking-[0.25em] text-muted-foreground">
+        <div className="flex items-center gap-3 rounded-lg border border-gold/60 bg-panel px-4 py-3">
+          <span className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
             Fav Player
           </span>
           <span className="ml-auto flex min-w-0 items-center gap-2 text-[12px] text-foreground">
@@ -356,8 +348,8 @@ function MyRecord({ me, friends }: { me: RivalPlayer | null; friends: RivalFrien
             <span className="min-w-0 truncate">{me.fav_player_name ?? "—"}</span>
           </span>
         </div>
-        <div className="flex items-center gap-3 rounded-lg border border-border/60 px-4 py-3">
-          <span className="text-[9px] uppercase tracking-[0.25em] text-muted-foreground">
+        <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-panel px-4 py-3">
+          <span className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
             Most-played rival
           </span>
           <span className="ml-auto min-w-0 truncate text-[12px] text-foreground">
@@ -367,7 +359,7 @@ function MyRecord({ me, friends }: { me: RivalPlayer | null; friends: RivalFrien
       </div>
 
       {me.draws > 0 && (
-        <p className="mt-3 text-center text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+        <p className="mt-3 text-center text-xs uppercase tracking-[0.04em] text-muted-foreground">
           {me.draws} drawn
         </p>
       )}
@@ -378,8 +370,8 @@ function MyRecord({ me, friends }: { me: RivalPlayer | null; friends: RivalFrien
 function Cell({ label, value }: { label: string; value: string }) {
   return (
     <div className="glass-card rounded-lg px-4 py-3 text-center">
-      <p className="text-[9px] uppercase tracking-[0.28em] text-muted-foreground">{label}</p>
-      <p className="text-gradient-gold font-display text-2xl font-bold">{value}</p>
+      <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">{label}</p>
+      <p className="text-gradient-gold font-display text-4xl font-bold">{value}</p>
     </div>
   );
 }

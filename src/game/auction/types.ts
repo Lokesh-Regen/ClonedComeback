@@ -19,8 +19,12 @@ export interface AuctionPlayer {
   /** Which of the 11 XI slots this player was authored into the master pool for. */
   slotGroup: SlotId;
   careerProfileId: string;
-  /** Eligible European top-flight club ids for chemistry / crest cores. */
+  /** The European clubs in `careerClubIds`: these drive chemistry and crest cores. */
   clubIds: string[];
+  /** Every club shown on the lot, in career order. Look up with `auctionClub`. */
+  careerClubIds: string[];
+  /** Club id he plays for today, "retired" or "free agent". */
+  now: string;
   /** Public URL for lot-card portrait (vendored under /assets/auction/portraits). */
   portraitAsset: string;
 }

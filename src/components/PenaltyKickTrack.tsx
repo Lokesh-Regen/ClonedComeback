@@ -29,14 +29,14 @@ export function PenaltyKickTrack({
   const row = (label: string, list: Kick[]) => (
     <div className={compact ? "space-y-1" : "space-y-1.5"}>
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{label}</span>
-        <span className="shrink-0 font-display text-sm tabular-nums text-gold">
+        <span className="truncate text-xs uppercase tracking-[0.04em] text-muted-foreground">{label}</span>
+        <span className="shrink-0 font-display text-lg tabular-nums text-gold">
           {list.filter((k) => k.goal).length}
         </span>
       </div>
       <div className="flex min-h-[14px] flex-wrap gap-1">
         {list.length === 0 ? (
-          <span className="text-[10px] text-muted-foreground/50">—</span>
+          <span className="text-xs text-muted-foreground/50">—</span>
         ) : (
           list.map((k) => <Ball key={k.index} goal={k.goal} />)
         )}

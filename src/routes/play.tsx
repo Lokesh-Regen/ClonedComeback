@@ -1,9 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import stadium from "@/assets/stadium-night.jpg";
 import { Pitch } from "@/components/Pitch";
 import type { Player, Team } from "@/game/data";
 import { Flag } from "@/components/Flag";
+import { DraftProgress, TickerTape } from "@/components/Football";
+import { MatchBroadcast } from "@/components/MatchBroadcast";
+import { buildFilm } from "@/game/matchFilm";
+import { Rating, ScorerList, Section, Shell, Stat, badgeFor } from "@/components/GameUI";
 import { LegendClaim } from "@/components/LegendClaim";
 import { ShareResult } from "@/components/ShareResult";
 import { LegendMeter } from "@/components/LegendMeter";
@@ -15,8 +18,6 @@ import {
   outcomeCopy,
   simulateMatch,
   strengthOf,
-  type Contribution,
-  type MatchEvent,
   type MatchResult,
   type SlotId,
   type Squad,
@@ -40,29 +41,6 @@ export const Route = createFileRoute("/play")({
 });
 
 type Phase = "draft" | "review" | "match" | "end";
-
-function Rating({ value }: { value: number }) {
-  return (
-    <span
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-bold"
-      style={{ background: "oklch(0.86 0.16 92)", color: "#000" }}
-    >
-      {value}
-    </span>
-  );
-}
-
-function badgeFor(c: Contribution | undefined, isMotm: boolean) {
-  if (!c) return isMotm ? "⭐" : "";
-  let out = "⚽".repeat(Math.min(c.goals, 4));
-  out += "👟".repeat(Math.min(c.assists, 3));
-  if (c.red && c.yellow > 0) out += "🟨🟥";
-  else if (c.red) out += "🟥";
-  else if (c.yellow > 0) out += "🟨";
-  if (c.saves >= 3) out += "🧤";
-  if (isMotm) out += "⭐";
-  return out;
-}
 
 function Play() {
   const [teams, setTeams] = useState<Team[] | null>(null);
@@ -127,20 +105,18 @@ function Play() {
       <Shell>
         <div key="draft" className="animate-screen">
           <div className="mb-5 flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-[0.35em] text-gold-soft/70">
+            <span className="text-xs uppercase tracking-[0.04em] text-gold-soft/70">
               Round {round + 1} / 11
             </span>
-            <span className="text-[10px] uppercase tracking-[0.35em] text-muted-foreground">
+            <span className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
               Aggregate 0–5
             </span>
           </div>
-          <div className="h-px w-full bg-border">
-            <div className="h-px bg-gold transition-all duration-500" style={{ width: `${(round / 11) * 100}%` }} />
-          </div>
+          <DraftProgress round={round} />
 
           <div key={team.id} className="animate-screen mt-6">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">{team.club}</h1>
-            <p className="text-xs uppercase tracking-[0.3em] text-gold">{team.season}</p>
+            <h1 className="font-display text-4xl font-bold tracking-tight text-foreground">{team.club}</h1>
+            <p className="text-xs uppercase tracking-[0.04em] text-gold">{team.season}</p>
 
             <div className="mt-5 grid gap-2">
               {team.players.map((p, i) => {
@@ -154,16 +130,16 @@ function Play() {
                     onClick={() => setPicking(p)}
                     style={{ animationDelay: `${i * 28}ms` }}
                     aria-disabled={disabled}
-                    className={`glass-card animate-screen flex items-center gap-3 rounded-lg px-3 py-3 text-left transition-all duration-300 ${
+                    className={`glass-card animate-screen flex items-center gap-3 rounded-lg px-3 py-3 text-left transition-[transform,border-color,background-color] duration-150 active:scale-[0.985] ${
                       disabled
-                        ? "pointer-events-none cursor-not-allowed border-border/60 bg-muted/10 opacity-45 shadow-none grayscale [&_*]:!text-muted-foreground"
+                        ? "pointer-events-none cursor-not-allowed border-border/60 opacity-60 shadow-none grayscale [&_*]:!text-muted-foreground"
                         : "hover:-translate-y-0.5 hover:border-gold/60 hover:bg-secondary/40"
                     }`}
                   >
                     <Flag nation={p.nation} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-foreground">{p.name}</span>
-                      <span className="block text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+                      <span className="block text-xs uppercase tracking-[0.04em] text-muted-foreground">
                         {taken ? "Already Selected" : disabled ? "Unavailable" : `${p.positions.join(" · ")} · ${p.nation}`}
                       </span>
                     </span>
@@ -175,7 +151,7 @@ function Play() {
           </div>
 
           <div className="mt-8">
-            <p className="mb-2 text-[10px] uppercase tracking-[0.35em] text-muted-foreground">Your XI</p>
+            <p className="mb-2 text-xs uppercase tracking-[0.04em] text-muted-foreground">Your XI</p>
             <div className="mx-auto max-w-[260px]">
               <Pitch squad={squad} compact />
             </div>
@@ -185,12 +161,12 @@ function Play() {
         {picking && (
           <div className="animate-fade-fast fixed inset-0 z-50 flex items-end justify-center bg-background/80 p-4 backdrop-blur-sm sm:items-center">
             <div className="glass-card animate-pop w-full max-w-sm rounded-xl p-6">
-              <p className="text-[10px] uppercase tracking-[0.35em] text-gold">Select position</p>
+              <p className="text-xs uppercase tracking-[0.04em] text-gold">Select position</p>
               <div className="mt-3 flex items-center gap-3">
                 <Flag nation={picking.nation} size={28} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-display text-lg font-bold">{picking.name}</p>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="truncate font-display text-2xl font-bold">{picking.name}</p>
+                  <p className="text-[13px] text-muted-foreground">
                     {picking.club} {picking.season}
                   </p>
                 </div>
@@ -202,7 +178,7 @@ function Play() {
                     key={s}
                     onClick={() => confirm(s)}
                     style={{ animationDelay: `${80 + i * 60}ms` }}
-                    className="btn-gold animate-screen rounded-md py-3 font-display text-xs font-bold uppercase"
+                    className="btn-gold animate-screen rounded-md py-3 font-display text-base font-bold uppercase"
                   >
                     {SLOTS.find((x) => x.id === s)!.label}
                   </button>
@@ -210,7 +186,7 @@ function Play() {
               </div>
               <button
                 onClick={() => setPicking(null)}
-                className="mt-4 w-full text-[10px] uppercase tracking-[0.3em] text-muted-foreground transition-colors hover:text-gold"
+                className="mt-4 w-full text-xs uppercase tracking-[0.04em] text-muted-foreground transition-colors hover:text-gold"
               >
                 Back
               </button>
@@ -225,8 +201,8 @@ function Play() {
     return (
       <Shell>
         <div key="review" className="animate-screen">
-          <h1 className="text-gradient-gold font-display text-3xl font-bold">Your XI</h1>
-          <p className="mt-1 text-xs uppercase tracking-[0.3em] text-muted-foreground">Second leg · 0–5 down</p>
+          <h1 className="text-gradient-gold font-display text-5xl font-bold">Your XI</h1>
+          <p className="mt-1 text-xs uppercase tracking-[0.04em] text-muted-foreground">Second leg · 0–5 down</p>
           <div className="animate-screen mt-6" style={{ animationDelay: "120ms" }}>
             <Pitch squad={squad} />
           </div>
@@ -244,9 +220,9 @@ function Play() {
                 <div
                   key={slot}
                   style={{ animationDelay: `${360 + i * 45}ms` }}
-                  className="animate-screen flex items-center gap-3 rounded-md border border-border/60 px-3 py-2"
+                  className="animate-screen flex items-center gap-3 rounded-md border border-border/60 bg-panel px-3 py-2"
                 >
-                  <span className="w-10 text-[10px] uppercase tracking-widest text-gold">
+                  <span className="w-10 text-xs uppercase tracking-widest text-gold">
                     {SLOTS.find((s) => s.id === slot)!.label}
                   </span>
                   <Flag nation={p.nation} size={20} />
@@ -260,7 +236,7 @@ function Play() {
               setResult(simulateMatch(squad));
               setPhase("match");
             }}
-            className="btn-gold mt-8 w-full rounded-md py-4 font-display text-sm font-bold uppercase"
+            className="btn-gold mt-8 w-full rounded-md py-4 font-display text-lg font-bold uppercase"
           >
             Simulate
           </button>
@@ -270,7 +246,7 @@ function Play() {
   }
 
   if (phase === "match" && result) {
-    return <MatchView key="match" result={result} onDone={() => setPhase("end")} />;
+    return <MatchView key="match" result={result} squad={squad} onDone={() => setPhase("end")} />;
   }
 
   if (phase === "end" && result) {
@@ -289,105 +265,57 @@ function Play() {
   return null;
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="relative min-h-screen">
-      <img src={stadium} alt="" loading="lazy" width={1920} height={1088} className="fixed inset-0 h-full w-full object-cover opacity-25" />
-      <div className="fixed inset-0" style={{ background: "var(--gradient-night)" }} />
-      <div className="relative z-10 mx-auto max-w-md px-5 py-10">{children}</div>
-    </main>
+function MatchView({
+  result,
+  squad,
+  onDone,
+}: {
+  result: MatchResult;
+  squad: Squad;
+  onDone: () => void;
+}) {
+  const us = useMemo(() => ({ name: "Your XI", squad }), [squad]);
+  const them = useMemo(() => ({ name: "Visitors" }), []);
+  const film = useMemo(
+    () => buildFilm(result.events, result.extraTime || result.shootout ? 120 : 90, us, them),
+    [result, us, them],
   );
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="glass-card rounded-lg px-4 py-3 text-center">
-      <p className="text-[9px] uppercase tracking-[0.3em] text-muted-foreground">{label}</p>
-      <p className="text-gradient-gold font-display text-3xl font-bold">{value}</p>
-    </div>
-  );
-}
-
-function MatchView({ result, onDone }: { result: MatchResult; onDone: () => void }) {
-  const [shown, setShown] = useState<MatchEvent[]>([]);
-  const [clock, setClock] = useState(0);
-  const [fullTime, setFullTime] = useState(false);
-  const skipRef = useRef(false);
+  const startRef = useRef(0);
+  const [skipped, setSkipped] = useState(false);
+  const clock = useCallback(() => {
+    startRef.current ||= performance.now();
+    return skipped ? film.end : Math.min(film.end, performance.now() - startRef.current);
+  }, [film, skipped]);
 
   useEffect(() => {
-    let i = 0;
-    let minute = 0;
-    const total = result.extraTime || result.shootout ? 120 : 90;
-    // ~9s for 90', ~12s to 120', plus the full-time beat before the result
-    const step = 2;
-    const interval = 200;
-    let timer: ReturnType<typeof setInterval>;
-    let endTimer: ReturnType<typeof setTimeout>;
-
-    const finish = () => {
-      clearInterval(timer);
-      setShown((s) => (i < result.events.length ? [...result.events.slice(i).reverse(), ...s] : s));
-      setClock(total);
-      setFullTime(true);
-      endTimer = setTimeout(onDone, skipRef.current ? 500 : result.shootout ? 3200 : 1800);
-    };
-
-    timer = setInterval(() => {
-      if (skipRef.current) return finish();
-      minute += step;
-      setClock(minute);
-      while (i < result.events.length && result.events[i].minute <= minute) {
-        const ev = result.events[i];
-        setShown((s) => [ev, ...s]);
-        i++;
-      }
-      if (minute >= total) finish();
-    }, interval);
-
-    return () => {
-      clearInterval(timer);
-      clearTimeout(endTimer);
-    };
-  }, [result, onDone]);
-
-  const scoreUs = shown.length ? Math.max(...shown.map((e) => e.us), 0) : 0;
-  const scoreThem = shown.length ? Math.max(...shown.map((e) => e.them), 0) : 0;
+    const left = skipped ? 0 : film.end - clock();
+    const hold = skipped ? 900 : result.shootout ? 3200 : 1800;
+    const timer = setTimeout(onDone, left + hold);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onDone is a new function on every parent render
+  }, [film, clock, skipped, result]);
 
   return (
-    <div onClick={() => (skipRef.current = true)}>
-      <Shell>
-        <div className="glass-card animate-glow sticky top-4 z-20 rounded-xl px-5 py-4 text-center">
-          <p className="text-[9px] uppercase tracking-[0.35em] text-muted-foreground">
-            {fullTime ? "Full Time" : `Second Leg · ${clock}'`}
-          </p>
-          <p className="text-gradient-gold mt-1 font-display text-4xl font-bold">
-            {scoreUs} – {scoreThem}
-          </p>
-          <p className="mt-1 text-[10px] uppercase tracking-[0.3em] text-gold-soft/80">
-            Aggregate {scoreUs} – {scoreThem + 5}
-          </p>
-        </div>
-
-        <div className="mt-6 space-y-2">
-          {shown.map((e, i) => (
-            <div
-              key={`${e.minute}-${shown.length - i}-${e.text}`}
-              className="animate-event flex gap-3 rounded-lg border border-border/50 bg-background/40 px-3 py-3"
-            >
-              <span className="w-9 shrink-0 font-display text-xs text-gold">{e.minute}'</span>
-              <span>{e.icon}</span>
-              <span className="flex-1 text-[13px] leading-snug text-foreground/85">{e.text}</span>
-            </div>
-          ))}
-        </div>
-
-        {!fullTime && (
-          <p className="mt-6 text-center text-[9px] uppercase tracking-[0.3em] text-muted-foreground">
-            Tap to skip ahead
-          </p>
-        )}
-      </Shell>
-    </div>
+    <Shell wide>
+      <MatchBroadcast
+        film={film}
+        clock={clock}
+        events={result.events}
+        us={us}
+        them={them}
+        heading={(minute, ended) => (ended ? "Full Time" : `Second Leg · ${minute}'`)}
+        subline={(a, b) => `Aggregate ${a} – ${b + 5}`}
+      />
+      {!skipped && (
+        <button
+          type="button"
+          onClick={() => setSkipped(true)}
+          className="btn-ghost-gold mx-auto mt-6 block rounded-md px-6 py-3 text-sm font-semibold"
+        >
+          Skip to full time
+        </button>
+      )}
+    </Shell>
   );
 }
 
@@ -429,33 +357,34 @@ function EndScreen({
 
   return (
     <div onClick={skip}>
+      {result.won && show(1) && <TickerTape />}
       <Shell>
         <div className="animate-screen text-center">
-          <p className="text-[10px] uppercase tracking-[0.4em] text-muted-foreground">Full Time</p>
+          <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">Full Time</p>
           {show(1) && (
             <>
-              <h1 className="text-gradient-gold animate-screen mt-3 font-display text-4xl font-black leading-tight">
+              <h1 className="text-gradient-gold animate-screen mt-3 font-display text-6xl font-black leading-tight">
                 {copy.title}
               </h1>
-              <p className="animate-screen mt-3 text-sm text-foreground/70">{copy.sub}</p>
+              <p className="animate-screen mt-3 text-sm text-foreground/90">{copy.sub}</p>
             </>
           )}
         </div>
 
         {show(2) && (
           <div className="glass-card animate-screen mt-8 rounded-xl p-5 text-center">
-            <p className="text-[9px] uppercase tracking-[0.3em] text-muted-foreground">Second Leg</p>
-            <p className="font-display text-3xl font-bold">
+            <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">Second Leg</p>
+            <p className="font-display text-5xl font-bold">
               {result.us} – {result.them}
             </p>
-            <p className="mt-3 text-[9px] uppercase tracking-[0.3em] text-muted-foreground">Aggregate</p>
-            <p className="text-gradient-gold font-display text-2xl font-bold">
+            <p className="mt-3 text-xs uppercase tracking-[0.04em] text-muted-foreground">Aggregate</p>
+            <p className="text-gradient-gold font-display text-4xl font-bold">
               {result.us} – {result.them + 5}
             </p>
             {result.shootout && (
               <>
-                <p className="mt-3 text-[9px] uppercase tracking-[0.3em] text-muted-foreground">Penalties</p>
-                <p className="font-display text-2xl font-bold">
+                <p className="mt-3 text-xs uppercase tracking-[0.04em] text-muted-foreground">Penalties</p>
+                <p className="font-display text-4xl font-bold">
                   {result.shootout.us} – {result.shootout.them}
                 </p>
               </>
@@ -465,11 +394,11 @@ function EndScreen({
 
         {show(3) && (
           <Section title="Man of the Match">
-            <div className="animate-screen flex items-center gap-3 rounded-md border border-gold/40 px-3 py-3">
+            <div className="animate-screen flex items-center gap-3 rounded-md border border-gold/60 bg-panel px-3 py-3">
               <Flag nation={result.motm.nation} />
               <span className="min-w-0 flex-1 truncate text-sm">
                 {result.motm.name}
-                <span className="block text-[10px] text-muted-foreground">
+                <span className="block text-xs text-muted-foreground">
                   {badges[result.motm.id] || "⭐"}
                 </span>
               </span>
@@ -519,15 +448,15 @@ function EndScreen({
                   <div
                     key={slot}
                     style={{ animationDelay: `${i * 60}ms` }}
-                    className="animate-event flex items-center gap-3 rounded-md border border-border/60 px-3 py-2"
+                    className="animate-event flex items-center gap-3 rounded-md border border-border/60 bg-panel px-3 py-2"
                   >
-                    <span className="w-10 text-[10px] uppercase tracking-widest text-gold">
+                    <span className="w-10 text-xs uppercase tracking-widest text-gold">
                       {SLOTS.find((s) => s.id === slot)!.label}
                     </span>
                     <Flag nation={p.nation} size={20} />
                     <span className="min-w-0 flex-1 truncate text-sm">
                       {p.name}
-                      <span className="block text-[10px] text-muted-foreground">{p.nation}</span>
+                      <span className="block text-xs text-muted-foreground">{p.nation}</span>
                     </span>
                     <span className="text-[12px]">{badges[p.id]}</span>
                     <Rating value={p.ovr} />
@@ -546,7 +475,7 @@ function EndScreen({
             {result.won && <LegendClaim motmName={result.motm.name} motmNation={result.motm.nation} />}
             <button
               onClick={onAgain}
-              className="btn-gold w-full rounded-md py-4 font-display text-sm font-bold uppercase"
+              className="btn-gold w-full rounded-md py-4 font-display text-lg font-bold uppercase"
             >
               Make History Again
             </button>
@@ -559,53 +488,23 @@ function EndScreen({
             />
             <Link
               to="/history"
-              className="btn-ghost-gold block rounded-md py-3 text-center text-[11px] font-medium uppercase"
+              className="btn-ghost-gold block rounded-md py-3 text-center text-[13px] font-medium uppercase"
             >
               Football History
             </Link>
             <Link
               to="/"
-              className="btn-ghost-gold block rounded-md py-3 text-center text-[11px] font-medium uppercase"
+              className="btn-ghost-gold block rounded-md py-3 text-center text-[13px] font-medium uppercase"
             >
               Home
             </Link>
           </div>
         ) : (
-          <p className="mt-10 text-center text-[9px] uppercase tracking-[0.3em] text-muted-foreground">
+          <p className="mt-10 text-center text-xs uppercase tracking-[0.04em] text-muted-foreground">
             Tap to reveal everything
           </p>
         )}
       </Shell>
     </div>
-  );
-}
-
-function ScorerList({ title, lines }: { title: string; lines: { name: string; minutes: number[] }[] }) {
-  return (
-    <div>
-      <p className="mb-2 text-[9px] uppercase tracking-[0.3em] text-muted-foreground">{title}</p>
-      {lines.length === 0 ? (
-        <p className="text-[12px] text-foreground/50">No goals</p>
-      ) : (
-        <div className="space-y-1.5">
-          {lines.map((l) => (
-            <div key={l.name} className="flex gap-2 text-[13px] text-foreground/85">
-              <span>⚽</span>
-              <span className="min-w-0 flex-1 truncate">{l.name}</span>
-              <span className="font-display text-gold">{l.minutes.map((m) => `${m}'`).join(" ")}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mt-8">
-      <h2 className="mb-3 text-[10px] uppercase tracking-[0.35em] text-gold-soft/70">{title}</h2>
-      {children}
-    </section>
   );
 }

@@ -40,11 +40,23 @@ export function Pitch({
       className={`relative w-full overflow-hidden rounded-xl border border-border ${compact ? "aspect-[3/4]" : "aspect-[3/4] sm:aspect-[4/5]"}`}
       style={{
         background:
-          "radial-gradient(120% 80% at 50% 0%, oklch(0.32 0.06 150 / 55%), oklch(0.14 0.02 200 / 95%))",
+          "repeating-linear-gradient(180deg, oklch(0.49 0.125 149) 0 10%, oklch(0.455 0.118 149) 10% 20%)",
       }}
     >
-      <div className="pointer-events-none absolute inset-3 rounded-lg border border-white/10" />
-      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[18%] w-[26%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/10" />
+      <svg
+        viewBox="0 0 300 400"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+        fill="none"
+        stroke="#fbfaf4"
+        strokeOpacity="0.5"
+        strokeWidth="1.5"
+      >
+        <path d="M10 10H290V390H10ZM10 200H290M75 10V68H225V10M115 10V30H185V10M75 390V332H225V390M115 390V370H185V390" />
+        <circle cx="150" cy="200" r="38" />
+        <path d="M122 68A34 34 0 0 0 178 68M122 332A34 34 0 0 1 178 332" />
+      </svg>
       {SLOTS.map((s) => {
         const p = squad[s.id];
         const crest = p && (ucl || auction) ? crests[p.id] : null;
@@ -63,11 +75,11 @@ export function Pitch({
               className={`mx-auto flex items-center justify-center rounded-full border text-[10px] font-semibold transition-all ${
                 p
                   ? oop
-                    ? "border-destructive/70 bg-background/80"
-                    : "border-gold/60 bg-background/80"
+                    ? "border-destructive/70 bg-background"
+                    : "border-gold/60 bg-background"
                   : canPlace
                     ? "border-gold bg-gold/25 shadow-[0_0_12px_oklch(0.75_0.12_85/0.35)]"
-                    : "border-dashed border-border bg-background/40"
+                    : "border-dashed border-white/60 bg-background/55"
               } ${compact ? "h-7 w-7" : "h-9 w-9"} ${canPlace ? "cursor-pointer" : ""}`}
             >
               {p ? (
@@ -83,7 +95,7 @@ export function Pitch({
               )}
             </button>
             {p && (
-              <div className="mt-1 truncate text-[9px] leading-tight text-foreground/85 sm:text-[10px]">
+              <div className="mt-1 truncate text-[10px] leading-tight font-semibold text-foreground sm:text-[11px]">
                 {p.name.split(" ").slice(-1)[0]}
                 {ucl && traitOf(p)?.emoji}
               </div>

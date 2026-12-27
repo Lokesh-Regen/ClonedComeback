@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuctionPlayerCard } from "@/components/AuctionPlayerCard";
-import { Crest } from "@/components/Crest";
+import { ClubBadge } from "@/components/ClubBadge";
 import { Pitch } from "@/components/Pitch";
 import { Shell, Stat } from "@/components/GameUI";
 import {
-  AUCTION_NATION_LINK_PREFIX,
   AUCTION_PLAYER_BY_ID,
+  auctionClub,
   auctionLotChemPreview,
   auctionStrengthOf,
   auctionSyncSignature,
@@ -18,9 +18,7 @@ import {
   type AuctionState,
 } from "@/game/auction";
 import { auctionSeatNames } from "@/lib/auctionRoom";
-import { Flag } from "@/components/Flag";
 import { SLOTS, type SlotId, type Squad } from "@/game/engine";
-import { UCL_CLUB_BY_ID } from "@/game/ucl/data";
 import {
   auctionBid,
   auctionPlace,
@@ -45,7 +43,7 @@ const LotTimerText = memo(function LotTimerText({ lotEndsAt }: { lotEndsAt: numb
     return () => window.clearInterval(id);
   }, [lotEndsAt]);
   return (
-    <p className="font-display text-3xl font-bold tabular-nums text-gold">{secondsLeft}</p>
+    <p className="font-display text-5xl font-bold tabular-nums text-gold">{secondsLeft}</p>
   );
 });
 
@@ -97,103 +95,83 @@ const AuctionLotCard = memo(function AuctionLotCard({
       ? "border-emerald-500/70 bg-emerald-950/40"
       : leading === "opp"
         ? "border-destructive/70 bg-destructive/15"
-        : "border-border bg-background/40";
+        : "border-border bg-panel";
 
   return (
     <div className="glass-card rounded-xl p-4">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[9px] uppercase tracking-[0.3em] text-muted-foreground">
+        <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
           Current lot · {pileRemaining} left
         </p>
         <div className="text-right">
-          <p className="text-[9px] uppercase tracking-[0.3em] text-muted-foreground">
+          <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
             {canTakeLot ? "Solo finish" : "Timer"}
           </p>
           {canTakeLot ? (
-            <p className="font-display text-3xl font-bold tabular-nums text-gold">—</p>
+            <p className="font-display text-5xl font-bold tabular-nums text-gold">—</p>
           ) : (
             <LotTimerText lotEndsAt={lotEndsAt} />
           )}
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-[auto_1fr_auto] gap-3 sm:gap-4">
-        <AuctionPlayerCard player={lot} size="lg" showClubCrest />
-        <div className="min-w-0">
-          <h2 className="font-display text-2xl font-bold leading-tight tracking-tight text-foreground sm:text-3xl">
+      <div className="mt-4 flex gap-4">
+        <AuctionPlayerCard player={lot} size="lg" />
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-3xl font-bold leading-[0.95] text-foreground [overflow-wrap:anywhere]">
             {lot.name}
           </h2>
-          <p className="mt-2 font-display text-xl font-semibold tabular-nums text-gold">
+          <p className="mt-2 font-display text-2xl font-semibold tabular-nums text-gold">
             {lot.ovr}{" "}
-            <span className="text-base font-medium tracking-[0.08em] text-foreground/90">
+            <span className="text-base font-medium tracking-[0.04em] text-foreground/90">
               {posLabel(lot)}
             </span>
           </p>
-          <p className="mt-1 text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
-            {lot.club} · {lot.season}
+          <p className="mt-1 text-xs leading-snug text-muted-foreground">
+            {lot.club}, {lot.season}
           </p>
 
-          {lot.clubIds.length > 0 ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {lot.clubIds.map((clubId) => {
-                const club = UCL_CLUB_BY_ID[clubId];
-                const mult = chem.links.find((l) => l.clubId === clubId)?.mult ?? 1;
-                return (
-                  <div
-                    key={clubId}
-                    title={club?.displayName ?? clubId}
-                    className={`flex h-9 w-9 items-center justify-center rounded-full border ${
-                      mult >= 2 ? "border-gold/60 bg-gold/10" : "border-border/60 bg-background/50"
-                    }`}
-                  >
-                    <Crest
-                      src={club?.crestAsset ?? ""}
-                      alt={club?.displayName ?? clubId}
-                      size={22}
-                      glow={mult >= 2}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          ) : isPeleIconChem(lot) ? (
-            <div className="mt-3 flex items-center gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/50 bg-gold/10">
-                <Flag nation={lot.nation} size={22} />
-              </div>
-              <p className="text-[10px] leading-snug text-muted-foreground">
-                Icon chem — fixed <span className="text-gold">×6</span> (Pelé, no EU club pool)
-              </p>
-            </div>
-          ) : (
-            <p className="mt-3 text-[11px] text-muted-foreground/70">
-              No EU top-flight crests in pool for this legend
-            </p>
-          )}
-        </div>
-
-        <div className="flex w-[4.5rem] flex-col items-end gap-2 sm:w-20">
-          <p className="text-[9px] uppercase tracking-[0.3em] text-muted-foreground">Chem</p>
-          {!chem.canPlayInPosition ? (
-            <p className="text-right text-[11px] leading-snug text-muted-foreground">OOP only</p>
-          ) : chem.highlight.length === 0 ? (
-            <p className="text-right text-[11px] leading-snug text-muted-foreground">
-              {isPeleIconChem(lot) ? "—" : "No links"}
-            </p>
-          ) : (
-            chem.highlight.slice(0, 4).map((l) => {
-              const isNation = l.clubId.startsWith(AUCTION_NATION_LINK_PREFIX);
-              const nation = isNation ? l.clubId.slice(AUCTION_NATION_LINK_PREFIX.length) : null;
+          <p className="mt-4 text-xs text-muted-foreground">Clubs</p>
+          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+            {lot.careerClubIds.map((clubId) => {
+              const club = auctionClub(clubId);
+              if (!club) return null;
+              const mult = chem.links.find((l) => l.clubId === clubId)?.mult ?? 1;
+              const linked = mult >= 2;
               return (
-                <div key={l.clubId} className="flex flex-col items-end gap-0.5">
-                  {isNation && nation ? <Flag nation={nation} size={16} /> : null}
-                  <span className="font-display text-xl font-bold tabular-nums text-gold sm:text-2xl">
-                    ×{l.mult}
-                  </span>
-                </div>
+                <li
+                  key={clubId}
+                  title={linked ? `${club.displayName}, chemistry ×${mult}` : club.displayName}
+                  className={`relative flex h-9 w-9 items-center justify-center rounded-full border ${
+                    linked ? "border-gold bg-gold/15" : "border-border/60 bg-panel"
+                  }`}
+                >
+                  <ClubBadge club={club} size={22} glow={linked} />
+                  {linked ? (
+                    <span className="absolute -right-1 -bottom-1 rounded-full bg-gold px-1 font-display text-xs font-bold leading-4 tabular-nums text-primary-foreground">
+                      ×{mult}
+                    </span>
+                  ) : null}
+                </li>
               );
-            })
-          )}
+            })}
+          </ul>
+
+          <p className="mt-3 text-xs leading-snug text-muted-foreground">
+            {!chem.canPlayInPosition ? (
+              "Out of position: no chemistry"
+            ) : isPeleIconChem(lot) ? (
+              <>
+                Icon chemistry, always <span className="text-gold">×6</span>
+              </>
+            ) : chem.highlight.length > 0 ? (
+              <>
+                Best chemistry <span className="text-gold">×{chem.highlight[0]!.mult}</span>
+              </>
+            ) : (
+              "No chemistry links yet"
+            )}
+          </p>
         </div>
       </div>
 
@@ -204,23 +182,23 @@ const AuctionLotCard = memo(function AuctionLotCard({
       ) : (
         <div className={`mt-4 rounded-lg border px-3 py-2.5 ${bidBoxClass}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">High bid</p>
-            <p className="font-display text-xl font-bold tabular-nums">
+            <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">High bid</p>
+            <p className="font-display text-2xl font-bold tabular-nums">
               €{highBid}m
               {highBidder && (
-                <span className="ml-2 text-[11px] font-medium uppercase tracking-[0.15em] text-muted-foreground">
+                <span className="ml-2 text-[13px] font-medium uppercase tracking-[0.04em] text-muted-foreground">
                   · {highBidder === side ? "You" : seatNames[highBidder]}
                 </span>
               )}
             </p>
           </div>
           {highBid === 0 && (
-            <p className="mt-1 text-[11px] text-muted-foreground">Open at €{minBid}m</p>
+            <p className="mt-1 text-[13px] text-muted-foreground">Open at €{minBid}m</p>
           )}
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+      <div className="mt-3 flex flex-wrap gap-2 text-[13px]">
         {activeSeats
           .filter((s) => skips[s])
           .map((s) => (
@@ -244,7 +222,7 @@ const AuctionLotCard = memo(function AuctionLotCard({
                 type="button"
                 disabled={disabled}
                 onClick={() => onBid(amount)}
-                className="btn-gold rounded-md py-3 text-[11px] font-bold uppercase disabled:opacity-40"
+                className="btn-gold rounded-md py-3 text-[13px] font-bold uppercase disabled:opacity-40"
               >
                 +€{inc}m
               </button>
@@ -254,7 +232,7 @@ const AuctionLotCard = memo(function AuctionLotCard({
           type="button"
           disabled={busy || skips[side] || !bidding}
           onClick={onSkip}
-          className="btn-ghost-gold rounded-md py-3 text-[11px] font-medium uppercase disabled:opacity-40"
+          className="btn-ghost-gold rounded-md py-3 text-[13px] font-medium uppercase disabled:opacity-40"
         >
           Skip
         </button>
@@ -367,7 +345,7 @@ export function MultiplayerAuction({
   if (!view || !state) {
     return (
       <Shell>
-        <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+        <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
           Opening auction…
         </p>
       </Shell>
@@ -382,15 +360,15 @@ export function MultiplayerAuction({
       <div className="animate-screen space-y-4">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <p className="text-[9px] uppercase tracking-[0.35em] text-gold-soft/70">Auction XI</p>
-            <h1 className="font-display text-2xl font-bold text-foreground">{myName}</h1>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs uppercase tracking-[0.04em] text-gold-soft/70">Auction XI</p>
+            <h1 className="font-display text-4xl font-bold text-foreground">{myName}</h1>
+            <p className="text-[13px] text-muted-foreground">
               {activeSeats.length} players · {view.pileRemaining} lots left
             </p>
           </div>
           <div className="text-right">
-            <p className="text-[9px] uppercase tracking-[0.3em] text-muted-foreground">Budget</p>
-            <p className="font-display text-2xl font-bold text-gold tabular-nums">
+            <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">Budget</p>
+            <p className="font-display text-4xl font-bold text-gold tabular-nums">
               €{view.myBudget}m
             </p>
           </div>
@@ -401,13 +379,13 @@ export function MultiplayerAuction({
             <div className="flex items-start gap-3">
               <AuctionPlayerCard player={unplaced} size="md" />
               <div className="min-w-0">
-                <p className="text-[9px] uppercase tracking-[0.3em] text-gold">Place your player</p>
-                <p className="mt-1 font-display text-2xl font-bold">{unplaced.name}</p>
-                <p className="mt-1 font-display text-xl text-gold">
+                <p className="text-xs uppercase tracking-[0.04em] text-gold">Place your player</p>
+                <p className="mt-1 font-display text-4xl font-bold">{unplaced.name}</p>
+                <p className="mt-1 font-display text-2xl text-gold">
                   {unplaced.ovr}{" "}
                   <span className="text-base text-foreground/90">{posLabel(unplaced)}</span>
                 </p>
-                <p className="mt-1 text-[11px] text-muted-foreground">Tap an empty slot on the pitch</p>
+                <p className="mt-1 text-[13px] text-muted-foreground">Tap an empty slot on the pitch</p>
               </div>
             </div>
           </div>

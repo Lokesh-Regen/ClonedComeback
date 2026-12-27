@@ -236,6 +236,8 @@ export interface MatchEvent {
   us: number;
   them: number;
   playerId?: string;
+  /** Set when the player is in neither squad, e.g. a visitor in single-player. */
+  playerName?: string;
 }
 
 export interface Contribution {
@@ -267,7 +269,7 @@ export interface MatchResult {
   oppScorers: ScorerLine[];
 }
 
-const OPPONENTS = [
+export const OPPONENTS = [
   "Ronaldinho", "Zinedine Zidane", "Andriy Shevchenko", "Ruud van Nistelrooy", "Alessandro Del Piero",
   "Raúl", "Rivaldo", "Michael Owen", "Luís Figo", "Pavel Nedvěd", "Hernán Crespo", "Fernando Morientes",
   "Clarence Seedorf", "Roberto Baggio", "David Trezeguet", "Samuel Eto'o", "Thierry Henry",
@@ -358,8 +360,8 @@ export function simulateMatch(squad: Squad): MatchResult {
   const straightRedAllowed = Math.random() < 0.015; // ~1.5% of matches
   let redsShown = 0;
 
-  const add = (minute: number, kind: EventKind, icon: string, side: MatchEvent["side"], text: string, playerId?: string) => {
-    events.push({ minute, kind, icon, side, text, us, them, playerId });
+  const add = (minute: number, kind: EventKind, icon: string, side: MatchEvent["side"], text: string, playerId?: string, playerName?: string) => {
+    events.push({ minute, kind, icon, side, text, us, them, playerId, ...(playerName ? { playerName } : {}) });
   };
 
   const runPeriod = (from: number, to: number) => {
@@ -424,7 +426,7 @@ export function simulateMatch(squad: Squad): MatchResult {
         const name = rnd(pool.length ? pool : OPPONENTS);
         them++;
         (oppGoals[name] ??= []).push(t.m);
-        add(t.m, "goal", "⚽", "them", `${name} silences the crowd with a clinical finish.`);
+        add(t.m, "goal", "⚽", "them", `${name} silences the crowd with a clinical finish.`, undefined, name);
         momentum = Math.max(-2, momentum - 1);
       } else {
         const p = pickFouler(squad, available, booked);

@@ -11,15 +11,15 @@ export function AuctionClubCores({ squad }: { squad: Squad }) {
 
   return (
     <div className="glass-card rounded-xl p-3">
-      <p className="text-[9px] uppercase tracking-[0.3em] text-gold-soft/70">Club Cores</p>
+      <p className="text-xs uppercase tracking-[0.04em] text-gold-soft/70">Club Cores</p>
       {shown.length === 0 ? (
-        <p className="mt-2 text-[10px] text-muted-foreground/60">Link clubs in position</p>
+        <p className="mt-2 text-xs text-muted-foreground/60">Link clubs in position</p>
       ) : (
         <div className="mt-1.5 space-y-[3px]">
           {shown.map((c) => {
             const club = UCL_CLUB_BY_ID[c.clubId];
             return (
-              <div key={c.clubId} className="flex items-center gap-1.5 text-[11px] leading-tight">
+              <div key={c.clubId} className="flex items-center gap-1.5 text-[13px] leading-tight">
                 <Crest src={club?.crestAsset ?? ""} alt={club?.displayName ?? c.clubId} size={13} />
                 <span className="min-w-0 flex-1 truncate text-foreground/85">
                   {club?.displayName ?? c.clubId}
@@ -28,7 +28,7 @@ export function AuctionClubCores({ squad }: { squad: Squad }) {
               </div>
             );
           })}
-          {hidden > 0 && <p className="text-[9px] text-muted-foreground">+{hidden} more</p>}
+          {hidden > 0 && <p className="text-xs text-muted-foreground">+{hidden} more</p>}
         </div>
       )}
     </div>

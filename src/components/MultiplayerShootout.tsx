@@ -182,11 +182,11 @@ export function MultiplayerShootout({
     return (
       <Shell ucl={ucl}>
         <div className="animate-screen">
-          <h1 className="text-gradient-gold text-center font-display text-2xl font-bold">Penalty order</h1>
+          <h1 className="text-gradient-gold text-center font-display text-4xl font-bold">Penalty order</h1>
           <p className="mt-2 text-center text-xs text-muted-foreground">
             Drag to reorder all 11 takers. {oppOnline ? `${oppName} is here.` : `Waiting for ${oppName}…`}
           </p>
-          <p className="mt-1 text-center text-[11px] text-muted-foreground">Use the arrows. Drag works on a larger screen.</p>
+          <p className="mt-1 text-center text-[13px] text-muted-foreground">Use the arrows. Drag works on a larger screen.</p>
           <ul className="mt-3 max-h-[52vh] space-y-1.5 overflow-y-auto pb-24">
             {order.map((id, i) => {
               const p = player(id);
@@ -201,7 +201,7 @@ export function MultiplayerShootout({
                     if (drag !== null) move(drag, i);
                     setDrag(null);
                   }}
-                  className="flex items-center gap-2 rounded-lg border border-border/60 bg-background/40 px-2 py-2"
+                  className="flex items-center gap-2 rounded-lg border border-border/60 bg-panel px-2 py-2"
                 >
                   <span className="w-5 text-center text-xs text-gold">{i + 1}</span>
                   <span className="min-w-0 flex-1 truncate text-sm">{p.name}</span>
@@ -248,7 +248,7 @@ export function MultiplayerShootout({
               </Button>
             </div>
           </div>
-          {err && <p className="mt-2 text-center text-[11px] text-destructive">{err}</p>}
+          {err && <p className="mt-2 text-center text-[13px] text-destructive">{err}</p>}
         </div>
       </Shell>
     );
@@ -259,7 +259,7 @@ export function MultiplayerShootout({
       <Shell ucl={ucl}>
         <p className="text-center text-sm text-gold">Order locked — waiting for {oppName}…</p>
         {!oppOnline && (
-          <p className="mt-2 text-center text-[11px] text-muted-foreground">Opponent offline — shootout paused.</p>
+          <p className="mt-2 text-center text-[13px] text-muted-foreground">Opponent offline — shootout paused.</p>
         )}
       </Shell>
     );
@@ -270,13 +270,13 @@ export function MultiplayerShootout({
     return (
       <Shell ucl={ucl}>
         <div className="animate-screen pb-24 text-center">
-          <p className="text-[10px] uppercase tracking-[0.4em] text-muted-foreground">
+          <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
             {won ? `${myName} wins` : `${oppName} wins`}
           </p>
-          <h1 className="text-gradient-gold mt-3 font-display text-3xl font-black sm:text-4xl">
+          <h1 className="text-gradient-gold mt-3 font-display text-5xl font-black sm:text-4xl">
             {won ? "Nerves Of Steel" : "Agony From The Spot"}
           </h1>
-          <p className="mt-3 text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Penalties</p>
+          <p className="mt-3 text-xs uppercase tracking-[0.04em] text-muted-foreground">Penalties</p>
           <p className="mt-1 font-display text-5xl font-bold tabular-nums">
             {penScores.my}–{penScores.opp}
           </p>
@@ -287,7 +287,7 @@ export function MultiplayerShootout({
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border/70 bg-background/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
-            className="btn-gold mx-auto block min-h-12 w-full max-w-lg rounded-md font-display text-sm font-bold uppercase"
+            className="btn-gold mx-auto block min-h-12 w-full max-w-lg rounded-md font-display text-lg font-bold uppercase"
             onClick={() => {
               if (completed.current || !view.winner) return;
               completed.current = true;
@@ -313,11 +313,11 @@ export function MultiplayerShootout({
     <Shell ucl={ucl}>
       <div className="animate-screen">
         <div className="glass-card rounded-xl px-4 py-3 text-center">
-          <p className="text-[9px] uppercase tracking-[0.35em] text-muted-foreground">Shootout</p>
-          <p className="text-gradient-gold font-display text-3xl font-bold tabular-nums">
+          <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">Shootout</p>
+          <p className="text-gradient-gold font-display text-5xl font-bold tabular-nums">
             {penScores.my} – {penScores.opp}
           </p>
-          <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
+          <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
             {myName} vs {oppName}
             {!oppOnline && " · paused"}
           </p>
@@ -344,13 +344,13 @@ export function MultiplayerShootout({
               disabled={busy || Boolean(view.myChoice) || !oppOnline}
             />
             {view.myChoice && !reveal && (
-              <p className="mt-3 text-center text-[11px] uppercase tracking-[0.25em] text-gold">
+              <p className="mt-3 text-center text-[13px] uppercase tracking-[0.04em] text-gold">
                 {view.oppLocked ? "Revealing…" : `Waiting for ${oppName}…`}
               </p>
             )}
             {reveal && (
               <p
-                className={`mt-3 text-center font-display text-2xl font-bold ${reveal.goal ? "text-emerald-400" : "text-red-400"}`}
+                className={`mt-3 text-center font-display text-4xl font-bold ${reveal.goal ? "text-emerald-400" : "text-red-400"}`}
               >
                 {reveal.goal ? "GOAL" : "SAVED"}
               </p>
@@ -362,7 +362,7 @@ export function MultiplayerShootout({
           <p className="mt-8 text-center text-sm text-muted-foreground">Watching this kick…</p>
         )}
 
-        {err && <p className="mt-2 text-center text-[11px] text-destructive">{err}</p>}
+        {err && <p className="mt-2 text-center text-[13px] text-destructive">{err}</p>}
       </div>
     </Shell>
   );

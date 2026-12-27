@@ -10,7 +10,7 @@ Licenses vary (often CC BY-SA / GFDL). See each linked page for details.
 | `iker_casillas.jpg` | Iker Casillas | [Iker Casillas](https://en.wikipedia.org/wiki/Iker_Casillas) | Iker-Casillas-SportsTrade-2021-cropped.jpg |
 | `petr_cech.jpg` | Petr Čech | [Petr Čech](https://en.wikipedia.org/wiki/Petr_%C4%8Cech) | Arsenal_players_training_before_2019_UEFA_Europa_League_final_07_(cropped).jpg |
 | `peter_schmeichel.jpg` | Peter Schmeichel | [Peter Schmeichel](https://en.wikipedia.org/wiki/Peter_Schmeichel) | Peter_Schmeichel_2012-01-25_001.jpg |
-| `emiliano_martinez.jpg` | Emiliano Martínez | [Emiliano Martínez (footballer, born 1999)](https://en.wikipedia.org/wiki/Emiliano_Mart%C3%ADnez_(footballer,_born_1999)) | Emiliano-martinez-palmeiras-sport-ago-25-3_(cropped).jpg |
+| `emiliano_martinez.jpg` | Emiliano Martínez | [Emiliano Martínez](https://en.wikipedia.org/wiki/Emiliano_Mart%C3%ADnez) | Emiliano_Martinez_Argentina_v_Spain_19_July_2026-269.jpg |
 | `hugo_lloris.jpg` | Hugo Lloris | [Hugo Lloris](https://en.wikipedia.org/wiki/Hugo_Lloris) | Hugo_Lloris_NYCFC_v_LAFC_17_October_2026-053_(cropped).jpg |
 | `thibaut_courtois.jpg` | Thibaut Courtois | [Thibaut Courtois](https://en.wikipedia.org/wiki/Thibaut_Courtois) | Thibaut_Courtois_Belgium_v_USA_6_July_2026-076_(cropped).jpg |
 | `alisson.jpg` | Alisson | [Alisson Becker](https://en.wikipedia.org/wiki/Alisson_Becker) | Alisson_Becker_Brazil_V_Morocco_13_June_2026-117_(cropped).jpg |
@@ -78,7 +78,7 @@ Licenses vary (often CC BY-SA / GFDL). See each linked page for details.
 | `johan_cruyff.jpg` | Johan Cruyff | [Johan Cruyff](https://en.wikipedia.org/wiki/Johan_Cruyff) | Johan_Cruijff_(1974).jpg |
 | `toni_kroos.jpg` | Toni Kroos | [Toni Kroos](https://en.wikipedia.org/wiki/Toni_Kroos) | Toni_Kroos_Real_Madrid_2021.jpg |
 | `kevin_de_bruyne.jpg` | Kevin De Bruyne | [Kevin De Bruyne](https://en.wikipedia.org/wiki/Kevin_De_Bruyne) | Kevin_De_Bruyne_USMNT_v_Belgium_Mar_28_2026-64_(cropped).jpg |
-| `frank_lampard.jpg` | Frank Lampard | [Frank Lampard Sr.](https://en.wikipedia.org/wiki/Frank_Lampard_Sr.) | The_Frank_Lampard.jpg |
+| `frank_lampard.jpg` | Frank Lampard | [Frank Lampard](https://en.wikipedia.org/wiki/Frank_Lampard) | Frank_Lampard_2019.jpg |
 | `steven_gerrard.jpg` | Steven Gerrard | [Steven Gerrard](https://en.wikipedia.org/wiki/Steven_Gerrard) | Steven_Gerrard_2018.jpg |
 | `james_milner.jpg` | James Milner | [James Milner](https://en.wikipedia.org/wiki/James_Milner) | 2022-07-21_Fußball,_Männer,Freundschaftsspiel,_RB_Leipzig_-_FC_Liverpool_1DX_2223_by_Stepro.jpg |
 | `ivan_rakitic.jpg` | Ivan Rakitić | [Ivan Rakitić](https://en.wikipedia.org/wiki/Ivan_Rakiti%C4%87) | Ivan_Rakitić_2020_(cropped).jpg |
@@ -98,7 +98,7 @@ Licenses vary (often CC BY-SA / GFDL). See each linked page for details.
 | `lionel_messi.jpg` | Lionel Messi | [Lionel Messi](https://en.wikipedia.org/wiki/Lionel_Messi) | Leo_Messi_Argentina_v_Egypt_7_July_2026-1.jpg |
 | `cristiano_ronaldo.jpg` | Cristiano Ronaldo | [Cristiano Ronaldo](https://en.wikipedia.org/wiki/Cristiano_Ronaldo) | Cristiano_Ronaldo_Croatia_v_Portugal_2_July_2026-075_(cropped).jpg |
 | `mohamed_salah.jpg` | Mohamed Salah | [Mohamed Salah](https://en.wikipedia.org/wiki/Mohamed_Salah) | Mohamed_Salah_Argentina_v_Egypt_7_July_2026-163_(cropped).jpg |
-| `david_beckham.jpg` | David Beckham | [Brooklyn Beckham](https://en.wikipedia.org/wiki/Brooklyn_Beckham) | Brooklyn_Beckham_and_Nicola_Peltz_at_the_2026_Deauville_American_Film_Festival_on_the_red_carpet_2026_(cropped).jpg |
+| `david_beckham.jpg` | David Beckham | [David Beckham](https://en.wikipedia.org/wiki/David_Beckham) | David_Beckham_UNICEF_(cropped2).jpg |
 | `arjen_robben.jpg` | Arjen Robben | [Arjen Robben](https://en.wikipedia.org/wiki/Arjen_Robben) | 2019147183036_2019-05-27_Fussball_1.FC_Kaiserslautern_vs_FC_Bayern_München_-_Sven_-_1D_X_MK_II_-_0196_-_B70I8495_(cropped).jpg |
 | `jesus_navas.jpg` | Jesús Navas | [Jesús Navas](https://en.wikipedia.org/wiki/Jes%C3%BAs_Navas) | Jesús_Navas.jpg |
 | `riyad_mahrez.jpg` | Riyad Mahrez | [Riyad Mahrez](https://en.wikipedia.org/wiki/Riyad_Mahrez) | Mahrez_2021.jpg |

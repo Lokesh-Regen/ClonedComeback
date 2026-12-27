@@ -2,6 +2,9 @@ import { commentary, matchStats, timelineItems, type TeamStats } from "@/game/ma
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Flag } from "@/components/Flag";
+import { DraftProgress, TickerTape } from "@/components/Football";
+import { MatchBroadcast } from "@/components/MatchBroadcast";
+import { buildFilm } from "@/game/matchFilm";
 import { Pitch } from "@/components/Pitch";
 import { OpponentRibbon } from "@/components/OpponentRibbon";
 import { Button } from "@/components/ui/button";
@@ -28,7 +31,6 @@ import {
   isEssentialFor,
   generateDraft,
   strengthOf,
-  type MatchEvent,
   type MatchResult,
   type SlotId,
   type Squad,
@@ -107,8 +109,6 @@ export const Route = createFileRoute("/versus")({
 
 const REVEAL_MS = 1900;
 const KICKOFF_SECONDS = 10;
-/** Wall-clock milliseconds per simulated minute (90 minutes ≈ 9 seconds). */
-const MS_PER_MINUTE = 100;
 const FULL_TIME_HOLD_MS = 1800;
 
 type Stage =
@@ -234,7 +234,7 @@ function Versus() {
   if (!permLoaded) {
     return (
       <Shell>
-        <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Loading…</p>
+        <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">Loading…</p>
       </Shell>
     );
   }
@@ -421,11 +421,11 @@ function PermanentGate({ onSaved }: { onSaved: (p: RivalPlayer) => void }) {
   return (
     <Shell>
       <div className="animate-screen">
-        <p className="text-[10px] uppercase tracking-[0.4em] text-gold-soft/70">Friend Mode</p>
-        <h1 className="text-gradient-gold mt-3 font-display text-3xl font-bold">
+        <p className="text-xs uppercase tracking-[0.04em] text-gold-soft/70">Friend Mode</p>
+        <h1 className="text-gradient-gold mt-3 font-display text-5xl font-bold">
           ENTER YOUR PERMANENT GAME NAME
         </h1>
-        <p className="mt-3 text-sm text-foreground/70">
+        <p className="mt-3 text-sm text-foreground/90">
           This name is yours for good — every win, loss and streak is recorded against it in the
           Hall of Rivals. You are asked only once.
         </p>
@@ -436,17 +436,17 @@ function PermanentGate({ onSaved }: { onSaved: (p: RivalPlayer) => void }) {
           placeholder="Permanent name"
           className="mt-6 w-full rounded-md border border-border bg-background/60 px-4 py-3 text-sm outline-none focus:border-gold"
         />
-        {err && <p className="mt-2 text-[11px] text-destructive">{err}</p>}
+        {err && <p className="mt-2 text-[13px] text-destructive">{err}</p>}
         <button
           disabled={busy}
           onClick={() => void save()}
-          className="btn-gold mt-5 w-full rounded-md py-4 font-display text-sm font-bold uppercase disabled:opacity-50"
+          className="btn-gold mt-5 w-full rounded-md py-4 font-display text-lg font-bold uppercase disabled:opacity-50"
         >
           {busy ? "Saving…" : "Claim Name"}
         </button>
         <Link
           to="/"
-          className="btn-ghost-gold mt-3 block rounded-md py-3 text-center text-[11px] font-medium uppercase"
+          className="btn-ghost-gold mt-3 block rounded-md py-3 text-center text-[13px] font-medium uppercase"
         >
           Home
         </Link>
@@ -469,8 +469,8 @@ function NameGate({
   return (
     <Shell>
       <div className="animate-screen">
-        <h1 className="text-gradient-gold font-display text-3xl font-bold">Play vs Enemy</h1>
-        <p className="mt-2 text-sm text-foreground/70">
+        <h1 className="text-gradient-gold font-display text-5xl font-bold">Play vs Enemy</h1>
+        <p className="mt-2 text-sm text-foreground/90">
           Pick the name your opponent sees this game. Your record always stays with{" "}
           <span className="text-gold">{permanent}</span>.
         </p>
@@ -481,26 +481,26 @@ function NameGate({
           placeholder="Display name"
           className="mt-6 w-full rounded-md border border-border bg-background/60 px-4 py-3 text-sm outline-none focus:border-gold"
         />
-        {err && <p className="mt-2 text-[11px] text-destructive">{err}</p>}
+        {err && <p className="mt-2 text-[13px] text-destructive">{err}</p>}
         <button
           onClick={() => {
             const problem = validateDisplayName(value);
             if (problem) return setErr(problem);
             onSave(value.trim());
           }}
-          className="btn-gold mt-5 w-full rounded-md py-4 font-display text-sm font-bold uppercase"
+          className="btn-gold mt-5 w-full rounded-md py-4 font-display text-lg font-bold uppercase"
         >
           Continue
         </button>
         <Link
           to="/"
-          className="btn-ghost-gold mt-3 block rounded-md py-3 text-center text-[11px] font-medium uppercase"
+          className="btn-ghost-gold mt-3 block rounded-md py-3 text-center text-[13px] font-medium uppercase"
         >
           Home
         </Link>
         <Link
           to="/rivals"
-          className="btn-ghost-gold mt-3 block rounded-md py-3 text-center text-[11px] font-medium uppercase"
+          className="btn-ghost-gold mt-3 block rounded-md py-3 text-center text-[13px] font-medium uppercase"
         >
           Hall of Rivals
         </Link>
@@ -528,8 +528,6 @@ function Menu({
   auctionPlayerCount: 2 | 3 | 4;
   onAuctionPlayerCountChange: (n: 2 | 3 | 4) => void;
   error: string | null;
-  auctionPlayerCount: 2 | 3 | 4;
-  onAuctionPlayerCountChange: (n: 2 | 3 | 4) => void;
   onCreate: () => Promise<void>;
   onJoin: (code: string) => Promise<void>;
   onEditName: () => void;
@@ -547,8 +545,8 @@ function Menu({
   return (
     <Shell>
       <div className="animate-screen">
-        <h1 className="text-gradient-gold font-display text-3xl font-bold">Play vs Enemy</h1>
-        <p className="mt-2 text-sm text-foreground/70">
+        <h1 className="text-gradient-gold font-display text-5xl font-bold">Play vs Enemy</h1>
+        <p className="mt-2 text-sm text-foreground/90">
           Playing as <span className="text-gold">{name}</span> ·{" "}
           <button onClick={onEditName} className="underline underline-offset-2">
             change
@@ -567,7 +565,7 @@ function Menu({
               key={m}
               disabled={busy}
               onClick={() => onModeChange(m)}
-              className={`rounded-md py-2.5 text-[9px] font-bold uppercase tracking-[0.12em] transition-colors sm:text-[10px] sm:tracking-[0.2em] ${
+              className={`rounded-md py-2.5 text-xs font-bold uppercase tracking-[0.04em] transition-colors sm:text-xs sm:tracking-[0.04em] ${
                 mode === m ? "bg-gold text-background" : "text-muted-foreground hover:text-gold"
               }`}
             >
@@ -578,7 +576,7 @@ function Menu({
 
         {mode === "auction" && (
           <div className="glass-card mt-4 rounded-lg p-3">
-            <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Players</p>
+            <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">Players</p>
             <div className="mt-2 grid grid-cols-3 gap-1">
               {([2, 3, 4] as const).map((n) => (
                 <button
@@ -586,7 +584,7 @@ function Menu({
                   type="button"
                   disabled={busy}
                   onClick={() => onAuctionPlayerCountChange(n)}
-                  className={`rounded-md py-2 text-[10px] font-bold uppercase tracking-wide ${
+                  className={`rounded-md py-2 text-xs font-bold uppercase tracking-wide ${
                     auctionPlayerCount === n ? "bg-gold text-background" : "text-muted-foreground"
                   }`}
                 >
@@ -601,7 +599,7 @@ function Menu({
           <button
             disabled={busy}
             onClick={() => void run(onCreate)}
-            className="btn-gold w-full rounded-md py-4 font-display text-sm font-bold uppercase"
+            className="btn-gold w-full rounded-md py-4 font-display text-lg font-bold uppercase"
           >
             Create Room
           </button>
@@ -609,24 +607,24 @@ function Menu({
           {joinMode === "idle" ? (
             <button
               onClick={() => setJoinMode("join")}
-              className="btn-ghost-gold w-full rounded-md py-4 text-[11px] font-medium uppercase"
+              className="btn-ghost-gold w-full rounded-md py-4 text-[13px] font-medium uppercase"
             >
               Join Room
             </button>
           ) : (
             <div className="glass-card rounded-lg p-4">
-              <p className="text-[10px] uppercase tracking-[0.3em] text-gold">Room code</p>
+              <p className="text-xs uppercase tracking-[0.04em] text-gold">Room code</p>
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
                 maxLength={6}
                 placeholder="AB72KD"
-                className="mt-3 w-full rounded-md border border-border bg-background/60 px-4 py-3 text-center font-display text-2xl tracking-[0.3em] outline-none focus:border-gold"
+                className="mt-3 w-full rounded-md border border-border bg-background/60 px-4 py-3 text-center font-display text-4xl tracking-[0.04em] outline-none focus:border-gold"
               />
               <button
                 disabled={busy || code.length < 6}
                 onClick={() => void run(() => onJoin(code))}
-                className="btn-gold mt-3 w-full rounded-md py-3 font-display text-xs font-bold uppercase disabled:opacity-50"
+                className="btn-gold mt-3 w-full rounded-md py-3 font-display text-base font-bold uppercase disabled:opacity-50"
               >
                 Join
               </button>
@@ -638,14 +636,14 @@ function Menu({
 
         <Link
           to="/"
-          className="btn-ghost-gold mt-8 block rounded-md py-3 text-center text-[11px] font-medium uppercase"
+          className="btn-ghost-gold mt-8 block rounded-md py-3 text-center text-[13px] font-medium uppercase"
         >
           Home
         </Link>
         <Button
           asChild
           variant="ghost"
-          className="btn-ghost-gold mt-3 h-auto w-full py-3 text-[11px] uppercase"
+          className="btn-ghost-gold mt-3 h-auto w-full py-3 text-[13px] uppercase"
         >
           <Link to="/rivals">Hall of Rivals</Link>
         </Button>
@@ -693,15 +691,15 @@ function Lobby({
   return (
     <Shell>
       <div className="animate-screen text-center">
-        <p className="text-[10px] uppercase tracking-[0.4em] text-muted-foreground">Room Code</p>
+        <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">Room Code</p>
         <p className="text-gradient-gold mt-3 font-display text-5xl font-black tracking-[0.25em]">
           {room.code}
         </p>
         {room.mode === "ucl" && (
-          <p className="ucl-accent mt-2 text-[10px] uppercase tracking-[0.35em]">UCL Night</p>
+          <p className="ucl-accent mt-2 text-xs uppercase tracking-[0.04em]">UCL Night</p>
         )}
         {room.mode === "auction" && (
-          <p className="mt-2 text-[10px] uppercase tracking-[0.35em] text-gold">
+          <p className="mt-2 text-xs uppercase tracking-[0.04em] text-gold">
             Auction XI · €100m · {need} players · {need === 2 ? "33" : need === 3 ? "44" : "55"} lots
           </p>
         )}
@@ -712,13 +710,13 @@ function Lobby({
               void navigator.clipboard.writeText(room.code);
               setCopied(true);
             }}
-            className="btn-ghost-gold rounded-md px-6 py-3 text-[11px] font-medium uppercase"
+            className="btn-ghost-gold rounded-md px-6 py-3 text-[13px] font-medium uppercase"
           >
             {copied ? "Copied" : "Copy Code"}
           </button>
           <button
             onClick={() => void share()}
-            className="btn-ghost-gold rounded-md px-6 py-3 text-[11px] font-medium uppercase"
+            className="btn-ghost-gold rounded-md px-6 py-3 text-[13px] font-medium uppercase"
           >
             Share
           </button>
@@ -755,12 +753,12 @@ function Lobby({
           <button
             disabled={!both}
             onClick={() => void onStart()}
-            className="btn-gold mt-8 w-full rounded-md py-4 font-display text-sm font-bold uppercase disabled:opacity-40"
+            className="btn-gold mt-8 w-full rounded-md py-4 font-display text-lg font-bold uppercase disabled:opacity-40"
           >
             {room.mode === "auction" ? "Start Auction" : "Start Draft"}
           </button>
         ) : (
-          <p className="mt-8 text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
+          <p className="mt-8 text-[13px] uppercase tracking-[0.04em] text-muted-foreground">
             {both
               ? "Waiting for the host to start…"
               : auction
@@ -771,7 +769,7 @@ function Lobby({
 
         <button
           onClick={onLeave}
-          className="mt-6 text-[10px] uppercase tracking-[0.3em] text-muted-foreground transition-colors hover:text-gold"
+          className="mt-6 text-xs uppercase tracking-[0.04em] text-muted-foreground transition-colors hover:text-gold"
         >
           Leave Room
         </button>
@@ -990,10 +988,10 @@ function DraftRoom({
     return (
       <Shell ucl={ucl}>
         <div className="animate-screen">
-          <h1 className="text-gradient-gold font-display text-3xl font-bold">
+          <h1 className="text-gradient-gold font-display text-5xl font-bold">
             {auction ? "Auction Complete" : "Draft Complete"}
           </h1>
-          <p className="mt-1 text-xs uppercase tracking-[0.3em] text-muted-foreground">
+          <p className="mt-1 text-xs uppercase tracking-[0.04em] text-muted-foreground">
             {myName} vs {oppName}
           </p>
           <div className="mt-5">
@@ -1006,14 +1004,14 @@ function DraftRoom({
             <Stat label="Team Rating" value={myStrength.rating} />
             <Stat label="Chemistry" value={myStrength.chem} />
           </div>
-          <p className="mt-3 text-center text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+          <p className="mt-3 text-center text-[13px] uppercase tracking-[0.04em] text-muted-foreground">
             {oppName}: {oppStrength.rating} rating · {oppStrength.chem} chemistry
           </p>
           <div className="glass-card mt-8 w-full rounded-md py-4 text-center">
-            <p className="text-[9px] uppercase tracking-[0.35em] text-muted-foreground">
+            <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
               Kickoff in
             </p>
-            <p className="text-gradient-gold font-display text-4xl font-bold tabular-nums">
+            <p className="text-gradient-gold font-display text-6xl font-bold tabular-nums">
               {kickoffIn}
             </p>
           </div>
@@ -1036,6 +1034,7 @@ function DraftRoom({
         generation={room.generation}
         device={device}
         mySquad={mySquad}
+        oppSquad={oppSquad}
         needsInteractiveShootout={Boolean(versus.needsInteractiveShootout)}
         onDone={() => setStage(versus.needsInteractiveShootout ? "shootout" : "end")}
       />
@@ -1102,7 +1101,7 @@ function DraftRoom({
   if (auction || !team) {
     return (
       <Shell>
-        <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+        <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
           Preparing kickoff…
         </p>
       </Shell>
@@ -1113,24 +1112,24 @@ function DraftRoom({
     <Shell ucl={ucl}>
       <div className="animate-screen">
         <div className="mb-3 flex items-center justify-between">
-          <span className="text-[10px] uppercase tracking-[0.35em] text-gold-soft/70">
+          <span className="text-xs uppercase tracking-[0.04em] text-gold-soft/70">
             {ucl ? "UCL Night · " : ""}Round {Math.min(round + 1, 11)} / 11
           </span>
-          <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+          <span className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
             {myPickThisRound ? "Waiting for opponent…" : "Take your time"}
           </span>
         </div>
-        <div className="h-px w-full bg-border" />
+        <DraftProgress round={round} />
 
         <div className="mt-4">
           <OpponentRibbon name={oppName} squad={oppSquad} ucl={ucl} />
         </div>
 
         <div key={team.id} className="animate-screen mt-5">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="font-display text-4xl font-bold tracking-tight text-foreground">
             {team.club}
           </h1>
-          <p className="text-xs uppercase tracking-[0.3em] text-gold">{team.season}</p>
+          <p className="text-xs uppercase tracking-[0.04em] text-gold">{team.season}</p>
 
           <div className="mt-4 grid gap-2">
             {team.players.map((p, i) => {
@@ -1155,9 +1154,9 @@ function DraftRoom({
                   disabled={disabled}
                   onClick={() => setPicking(p)}
                   style={{ animationDelay: `${i * 20}ms` }}
-                  className={`glass-card animate-screen flex items-center gap-3 rounded-lg px-3 py-3 text-left transition-all duration-300 ${
+                  className={`glass-card animate-screen flex items-center gap-3 rounded-lg px-3 py-3 text-left transition-[transform,border-color,background-color] duration-150 active:scale-[0.985] ${
                     disabled
-                      ? "pointer-events-none cursor-not-allowed border-border/60 bg-muted/10 opacity-45 shadow-none grayscale [&_*]:!text-muted-foreground"
+                      ? "pointer-events-none cursor-not-allowed border-border/60 opacity-60 shadow-none grayscale [&_*]:!text-muted-foreground"
                       : "hover:-translate-y-0.5 hover:border-gold/60 hover:bg-secondary/40"
                   }`}
                 >
@@ -1173,7 +1172,7 @@ function DraftRoom({
                       {p.name}
                       {ucl && traitOf(p)?.emoji}
                     </span>
-                    <span className="block text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+                    <span className="block text-xs uppercase tracking-[0.04em] text-muted-foreground">
                       {blocked
                         ? `Taken by ${oppName}`
                         : taken
@@ -1193,7 +1192,7 @@ function DraftRoom({
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-between text-[10px] uppercase tracking-[0.3em]">
+        <div className="mt-6 flex items-center justify-between text-xs uppercase tracking-[0.04em]">
           <span className={myPickThisRound ? "text-gold" : "text-muted-foreground"}>
             {myName} {myPickThisRound ? "✓ Locked" : "…"}
           </span>
@@ -1203,11 +1202,11 @@ function DraftRoom({
         </div>
 
         <div className="mt-4">
-          <p className="mb-2 text-[10px] uppercase tracking-[0.35em] text-muted-foreground">
+          <p className="mb-2 text-xs uppercase tracking-[0.04em] text-muted-foreground">
             Your XI
           </p>
           {ucl && myUclDrafted.length > 0 && (
-            <div className="mx-auto mb-2 flex max-w-[280px] justify-center gap-4 text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
+            <div className="mx-auto mb-2 flex max-w-[280px] justify-center gap-4 text-xs uppercase tracking-[0.04em] text-muted-foreground">
               <span>
                 Team Rating <span className="text-gold">{myStrength.rating}</span>
               </span>
@@ -1225,7 +1224,7 @@ function DraftRoom({
       {picking && !myPickThisRound && (
         <div className="animate-fade-fast fixed inset-0 z-50 flex items-end justify-center bg-background/80 p-4 backdrop-blur-sm sm:items-center">
           <div className="glass-card animate-pop w-full max-w-sm rounded-xl p-6">
-            <p className="text-[10px] uppercase tracking-[0.35em] text-gold">Select position</p>
+            <p className="text-xs uppercase tracking-[0.04em] text-gold">Select position</p>
             <div className="mt-3 flex items-center gap-3">
               {ucl && pickingCrest ? (
                 <Crest src={pickingCrest} alt={picking.club} size={28} />
@@ -1233,11 +1232,11 @@ function DraftRoom({
                 <Flag nation={picking.nation} size={28} />
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate font-display text-lg font-bold">
+                <p className="truncate font-display text-2xl font-bold">
                   {picking.name}
                   {ucl && traitOf(picking)?.emoji}
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[13px] text-muted-foreground">
                   {picking.club} {picking.season}
                 </p>
               </div>
@@ -1263,7 +1262,7 @@ function DraftRoom({
                     );
                   }}
                   style={{ animationDelay: `${60 + i * 50}ms` }}
-                  className="btn-gold animate-screen rounded-md py-3 font-display text-xs font-bold uppercase"
+                  className="btn-gold animate-screen rounded-md py-3 font-display text-base font-bold uppercase"
                 >
                   {SLOTS.find((x) => x.id === s)!.label}
                 </button>
@@ -1271,7 +1270,7 @@ function DraftRoom({
             </div>
             <button
               onClick={() => setPicking(null)}
-              className="mt-4 w-full text-[10px] uppercase tracking-[0.3em] text-muted-foreground transition-colors hover:text-gold"
+              className="mt-4 w-full text-xs uppercase tracking-[0.04em] text-muted-foreground transition-colors hover:text-gold"
             >
               Back
             </button>
@@ -1282,7 +1281,7 @@ function DraftRoom({
       {reveal && (
         <div className="animate-fade-fast fixed inset-0 z-50 flex items-center justify-center bg-background/85 p-6 backdrop-blur-sm">
           <div className="glass-card animate-pop w-full max-w-sm rounded-xl p-6 text-center">
-            <p className="text-[10px] uppercase tracking-[0.35em] text-gold">
+            <p className="text-xs uppercase tracking-[0.04em] text-gold">
               Round {reveal.round + 1} reveal
             </p>
             <RevealRow label={`${myName} selected`} player={reveal.mine} ucl={ucl} />
@@ -1306,14 +1305,14 @@ function RevealRow({
   const crest = ucl ? uclTeamCrest(player) : null;
   return (
     <div className="animate-screen mt-5">
-      <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">{label}</p>
+      <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">{label}</p>
       <div className="mt-2 flex items-center justify-center gap-2">
         {crest ? (
           <Crest src={crest} alt={player.club} size={22} />
         ) : (
           <Flag nation={player.nation} size={22} />
         )}
-        <span className="font-display text-lg font-bold text-foreground">
+        <span className="font-display text-2xl font-bold text-foreground">
           {player.name}
           {ucl && traitOf(player)?.emoji}
         </span>
@@ -1369,7 +1368,7 @@ function UclCareerBlock({ player, drafted }: { player: Player; drafted: UclHisto
   if (!ordered.length) return null;
   return (
     <div className="mt-4">
-      <p className="text-[9px] uppercase tracking-[0.3em] text-muted-foreground">Career clubs</p>
+      <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">Career clubs</p>
       <div className="mt-2 max-h-44 space-y-1.5 overflow-y-auto pr-1">
         {ordered.map((c) => {
           const club = UCL_CLUB_BY_ID[c.clubId];
@@ -1377,7 +1376,7 @@ function UclCareerBlock({ player, drafted }: { player: Player; drafted: UclHisto
           return (
             <div
               key={c.clubId}
-              className={`flex items-center gap-2 rounded-md border border-border/60 bg-background/40 px-2 py-1.5 ${connected ? "" : "opacity-45"}`}
+              className={`flex items-center gap-2 rounded-md border border-border/60 bg-panel px-2 py-1.5 ${connected ? "" : "opacity-45"}`}
             >
               <Crest
                 src={club?.crestAsset ?? ""}
@@ -1385,11 +1384,11 @@ function UclCareerBlock({ player, drafted }: { player: Player; drafted: UclHisto
                 size={16}
                 glow={connected}
               />
-              <span className="min-w-0 flex-1 truncate text-[11px] text-foreground/85">
+              <span className="min-w-0 flex-1 truncate text-[13px] text-foreground/85">
                 {club?.displayName ?? c.clubId}
               </span>
               <span
-                className={`shrink-0 text-[9px] uppercase tracking-[0.15em] ${connected ? "ucl-accent" : "text-muted-foreground"}`}
+                className={`shrink-0 text-xs uppercase tracking-[0.04em] ${connected ? "ucl-accent" : "text-muted-foreground"}`}
               >
                 ×{c.connectedPlayerNames.length}
               </span>
@@ -1415,6 +1414,7 @@ function VersusMatchView({
   generation,
   device,
   mySquad,
+  oppSquad,
   needsInteractiveShootout = false,
   onDone,
 }: {
@@ -1429,54 +1429,40 @@ function VersusMatchView({
   generation: number;
   device: string;
   mySquad: Squad;
+  oppSquad: Squad;
   needsInteractiveShootout?: boolean;
   onDone: () => void;
 }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 120);
-    return () => clearInterval(t);
-  }, []);
-
   const [events, setEvents] = useState(result.events);
-  const [resolvedPen, setResolvedPen] = useState<Set<number>>(() => new Set());
   const [activePen, setActivePen] = useState<number | null>(null);
 
   const total = result.extraTime || result.shootout || needsInteractiveShootout ? 120 : 90;
-  const start = kickoffAt > 0 ? kickoffAt : now;
-  const elapsed = Math.max(0, now - start);
-  const rawClock = Math.min(total, Math.floor(elapsed / MS_PER_MINUTE));
-  const holdMinute = activePen !== null ? events[activePen]?.minute : null;
-  const clock = holdMinute ?? rawClock;
-  const fullTime = rawClock >= total && activePen === null;
+  const us = useMemo(() => ({ name: myName, squad: mySquad }), [myName, mySquad]);
+  const them = useMemo(() => ({ name: oppName, squad: oppSquad }), [oppName, oppSquad]);
+  const film = useMemo(() => buildFilm(events, total, us, them), [events, total, us, them]);
 
+  // Both devices play the film from the shared kickoff. A penalty holds it until the kick is
+  // settled, then play resumes from that kick.
+  const [start] = useState(() => (kickoffAt > 0 ? kickoffAt : Date.now()));
+  const heldMs = useRef(0);
+  const clock = useCallback(() => {
+    const t = Math.max(0, Date.now() - start - heldMs.current);
+    const stop = film.beats.find((b) => b.index === activePen || b.moment.type === "pen-award");
+    return Math.min(t, film.end, stop ? stop.start : Infinity);
+  }, [film, activePen, start]);
+
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
   useEffect(() => {
     if (activePen !== null) return;
-    const idx = events.findIndex(
-      (e, i) => e.kind === "pen-award" && e.minute <= rawClock && !resolvedPen.has(i),
+    const award = film.beats.find((b) => b.moment.type === "pen-award");
+    const left = (award ? award.start : film.end + FULL_TIME_HOLD_MS) + start + heldMs.current - Date.now();
+    const timer = setTimeout(
+      () => (award ? setActivePen(award.index) : onDoneRef.current()),
+      Math.max(0, left),
     );
-    if (idx >= 0) setActivePen(idx);
-  }, [events, rawClock, resolvedPen, activePen]);
-
-  const shown = useMemo(
-    () =>
-      events
-        .filter((e, i) => e.minute <= clock && (e.kind !== "pen-award" || resolvedPen.has(i)))
-        .reverse(),
-    [events, clock, resolvedPen],
-  );
-
-  const doneRef = useRef(false);
-  useEffect(() => {
-    if (doneRef.current || activePen !== null) return;
-    if (elapsed >= total * MS_PER_MINUTE + FULL_TIME_HOLD_MS) {
-      doneRef.current = true;
-      onDone();
-    }
-  }, [elapsed, total, onDone, activePen]);
-
-  const scoreUs = shown.length ? Math.max(...shown.map((e) => e.us), 0) : 0;
-  const scoreThem = shown.length ? Math.max(...shown.map((e) => e.them), 0) : 0;
+    return () => clearTimeout(timer);
+  }, [film, activePen, start]);
 
   const penEvent = activePen !== null ? events[activePen] : null;
   const attackMp: "host" | "guest" =
@@ -1487,43 +1473,51 @@ function VersusMatchView({
           ? "guest"
           : "host"
         : mpSide;
+  const [penAttack, setPenAttack] = useState<"host" | "guest" | null>(null);
 
   const onPenaltyResolved = (outcome: "goal" | "save", takerId: string | null) => {
-    if (activePen === null) return;
-    const idx = activePen;
-    const base = events[idx]!;
-    const scoreBump = outcome === "goal" && base.side === "us";
-    const scoreBumpThem = outcome === "goal" && base.side === "them";
-    const last = events[idx - 1] ?? { us: 0, them: 0 };
-    const us = last.us + (scoreBump ? 1 : 0);
-    const them = last.them + (scoreBumpThem ? 1 : 0);
-    const next = events.slice();
-    next[idx] = {
-      ...base,
-      kind: outcome === "goal" ? "pen-goal" : "pen-miss",
-      icon: outcome === "goal" ? "⚽" : "🧤",
-      text:
-        outcome === "goal"
-          ? `Penalty scored${takerId ? "" : ""}!`
-          : "Penalty saved — the keeper reads it.",
-      us: base.side === "us" ? us : last.us,
-      them: base.side === "them" ? them : last.them,
-      playerId: takerId ?? base.playerId,
-    };
-  // Carry running score forward for later events
-    let runUs = next[idx]!.us;
-    let runThem = next[idx]!.them;
-    for (let j = idx + 1; j < next.length; j++) {
-      const e = next[j]!;
-      if (e.kind === "goal" || e.kind === "pen-goal") {
-        if (e.side === "us") runUs++;
-        else if (e.side === "them") runThem++;
-      }
-      next[j] = { ...e, us: runUs, them: runThem };
-    }
-    setEvents(next);
-    setResolvedPen((s) => new Set(s).add(idx));
-    setTimeout(() => setActivePen(null), outcome ? 1600 : 1200);
+    const base = activePen !== null ? events[activePen] : undefined;
+    // The overlay reports the outcome on every poll; only the first one counts.
+    if (activePen === null || base?.kind !== "pen-award") return;
+    const goal = outcome === "goal";
+    const taking = base.side === "us" ? mySquad : oppSquad;
+    const facing = base.side === "us" ? oppSquad : mySquad;
+    const taker = (Object.values(taking) as Player[]).find((p) => p.id === (takerId ?? base.playerId));
+    const who = taker?.name ?? "The taker";
+    setPenAttack(attackMp);
+    setEvents(
+      events.map((e, i) => {
+        if (i < activePen) return e;
+        const us = e.us + (goal && base.side === "us" ? 1 : 0);
+        const them = e.them + (goal && base.side === "them" ? 1 : 0);
+        if (i > activePen) return { ...e, us, them };
+        return goal
+          ? {
+              ...e,
+              us,
+              them,
+              kind: "pen-goal" as const,
+              icon: "⚽",
+              text: `${who} scores from the spot.`,
+              playerId: taker?.id,
+            }
+          : {
+              ...e,
+              kind: "pen-miss" as const,
+              icon: "🧤",
+              side: base.side === "us" ? ("them" as const) : ("us" as const),
+              text: `Penalty saved! ${facing.GK?.name ?? "The keeper"} denies ${who}.`,
+              playerId: facing.GK?.id,
+              playerName: taker?.name,
+            };
+      }),
+    );
+    const from = film.beats.find((b) => b.index === activePen)!.start;
+    setTimeout(() => {
+      heldMs.current = Date.now() - start - from;
+      setActivePen(null);
+      setPenAttack(null);
+    }, 1600);
   };
 
   const livePlayers = useMemo(
@@ -1533,37 +1527,16 @@ function VersusMatchView({
 
   return (
     <div>
-      <Shell ucl={ucl}>
-        <div className="glass-card animate-glow sticky top-4 z-20 rounded-xl px-5 py-4 text-center">
-          <p className="text-[9px] uppercase tracking-[0.35em] text-muted-foreground">
-            {fullTime ? "Full Time" : `${clock}'`}
-          </p>
-          <p className="text-gradient-gold mt-1 font-display text-4xl font-bold">
-            {scoreUs} – {scoreThem}
-          </p>
-          <p className="mt-1 text-[10px] uppercase tracking-[0.3em] text-gold-soft/80">
-            {myName} vs {oppName}
-          </p>
-        </div>
-
-        <div className="mt-6 space-y-2">
-          {shown.map((e, i) => (
-            <div
-              key={`${e.minute}-${shown.length - i}-${e.text}`}
-              className="animate-event flex gap-3 rounded-lg border border-border/50 bg-background/40 px-3 py-3"
-            >
-              <span className="w-9 shrink-0 font-display text-xs text-gold">{e.minute}'</span>
-              <span>{e.icon}</span>
-              <span className="flex-1 text-[13px] leading-snug text-foreground/85">{e.text}</span>
-            </div>
-          ))}
-        </div>
-
-        {!fullTime && (
-          <p className="mt-6 text-center text-[9px] uppercase tracking-[0.3em] text-muted-foreground">
-            Live · both managers watching
-          </p>
-        )}
+      <Shell ucl={ucl} wide>
+        <MatchBroadcast
+          film={film}
+          clock={clock}
+          events={events}
+          us={us}
+          them={them}
+          heading={(minute, ended) => (ended ? "Full Time" : `Live · ${minute}'`)}
+          subline={() => `${myName} vs ${oppName}`}
+        />
       </Shell>
       {penEvent && activePen !== null && (
         <LivePenaltyOverlay
@@ -1573,7 +1546,7 @@ function VersusMatchView({
           me={mpSide}
           eventIndex={activePen}
           minute={penEvent.minute}
-          attackSide={attackMp}
+          attackSide={penAttack ?? attackMp}
           suggestedTaker={penEvent.playerId}
           mySquad={mySquad}
           oppName={oppName}
@@ -1686,44 +1659,45 @@ function VersusEnd({
 
   return (
     <Shell ucl={ucl}>
+      {result.won && <TickerTape />}
       <div className="animate-screen text-center">
-        <p className="text-[10px] uppercase tracking-[0.4em] text-muted-foreground">
+        <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
           {result.won ? `${myName} wins` : `${oppName} wins`}
         </p>
-        <h1 className="text-gradient-gold animate-screen mt-3 font-display text-4xl font-black leading-tight">
+        <h1 className="text-gradient-gold animate-screen mt-3 font-display text-6xl font-black leading-tight">
           {copy.title}
         </h1>
-        <p className="mt-3 text-sm text-foreground/70">{copy.sub}</p>
+        <p className="mt-3 text-sm text-foreground/90">{copy.sub}</p>
       </div>
 
       <div className="glass-card animate-screen mt-8 rounded-xl p-5 text-center">
         {result.shootout ? (
           <>
-            <p className="text-[9px] uppercase tracking-[0.35em] text-muted-foreground">
+            <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
               {result.extraTime ? "After extra time" : "Full time"} · {result.us} – {result.them}
             </p>
-            <p className="mt-2 text-[10px] uppercase tracking-[0.3em] text-gold">Penalties</p>
+            <p className="mt-2 text-xs uppercase tracking-[0.04em] text-gold">Penalties</p>
             <div className="mt-1 flex items-center justify-center gap-4">
-              <span className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+              <span className="min-w-0 flex-1 truncate text-[13px] uppercase tracking-[0.04em] text-muted-foreground">
                 {myName}
               </span>
-              <span className="font-display text-4xl font-bold tabular-nums">
+              <span className="font-display text-6xl font-bold tabular-nums">
                 {result.shootout.us} – {result.shootout.them}
               </span>
-              <span className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+              <span className="min-w-0 flex-1 truncate text-[13px] uppercase tracking-[0.04em] text-muted-foreground">
                 {oppName}
               </span>
             </div>
           </>
         ) : (
           <div className="flex items-center justify-center gap-4">
-            <span className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate text-[13px] uppercase tracking-[0.04em] text-muted-foreground">
               {myName}
             </span>
-            <span className="font-display text-4xl font-bold">
+            <span className="font-display text-6xl font-bold">
               {result.us} – {result.them}
             </span>
-            <span className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate text-[13px] uppercase tracking-[0.04em] text-muted-foreground">
               {oppName}
             </span>
           </div>
@@ -1734,7 +1708,7 @@ function VersusEnd({
           </p>
         )}
         {result.extraTime && !result.shootout && (
-          <p className="mt-3 text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+          <p className="mt-3 text-xs uppercase tracking-[0.04em] text-muted-foreground">
             After extra time
           </p>
         )}
@@ -1752,11 +1726,11 @@ function VersusEnd({
             ["Red cards", (t) => t.red],
           ];
           return (
-            <div className="space-y-1 rounded-md border border-gold/30 px-3 py-2 text-sm tabular-nums">
+            <div className="bg-panel space-y-1 rounded-md border border-gold/30 px-3 py-2 text-sm tabular-nums">
               {rows.map(([label, f]) => (
                 <div key={label} className="flex items-center">
                   <span className="w-12 font-display text-gold">{f(s.us)}</span>
-                  <span className="flex-1 text-center text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
+                  <span className="flex-1 text-center text-xs uppercase tracking-[0.04em] text-muted-foreground">
                     {label}
                   </span>
                   <span className="w-12 text-right font-display text-gold">{f(s.them)}</span>
@@ -1786,7 +1760,7 @@ function VersusEnd({
       </Section>
 
       <Section title="Man of the Match">
-        <div className="flex items-center gap-3 rounded-md border border-gold/40 px-3 py-3">
+        <div className="flex items-center gap-3 rounded-md border border-gold/60 bg-panel px-3 py-3">
           {(() => {
             const crest = ucl ? uclTeamCrest(result.motm) : null;
             return crest ? (
@@ -1797,7 +1771,7 @@ function VersusEnd({
           })()}
           <span className="min-w-0 flex-1 truncate text-sm">
             {result.motm.name}
-            <span className="block text-[10px] text-muted-foreground">
+            <span className="block text-xs text-muted-foreground">
               {badgeFor(result.contributions[result.motm.id], true)}
             </span>
           </span>
@@ -1823,7 +1797,7 @@ function VersusEnd({
                   : e.tone === "red"
                     ? "flex gap-3 rounded-md border border-destructive/60 px-2 py-1.5 text-[12px] text-foreground"
                     : e.tone === "phase"
-                      ? "flex gap-3 border-y border-border/60 py-1.5 text-[11px] uppercase tracking-[0.2em] text-gold"
+                      ? "flex gap-3 border-y border-border/60 py-1.5 text-[13px] uppercase tracking-[0.04em] text-gold"
                       : "flex gap-3 px-2 text-[12px] text-foreground/75"
               }
             >
@@ -1907,7 +1881,7 @@ function VersusEnd({
             await rematch(room, "leave");
             window.location.assign("/rivals");
           }}
-          className="btn-ghost-gold block rounded-md py-3 text-center text-[11px] font-medium uppercase"
+          className="btn-ghost-gold block rounded-md py-3 text-center text-[13px] font-medium uppercase"
         >
           Hall of Rivals
         </Link>
@@ -1918,7 +1892,7 @@ function VersusEnd({
             await rematch(room, "leave");
             window.location.assign("/");
           }}
-          className="btn-ghost-gold block rounded-md py-3 text-center text-[11px] font-medium uppercase"
+          className="btn-ghost-gold block rounded-md py-3 text-center text-[13px] font-medium uppercase"
         >
           Home
         </Link>

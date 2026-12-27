@@ -1,5 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import stadium from "@/assets/stadium-night.jpg";
+import { createGoalScene, type ShotOutcome } from "@/components/goalScene";
+import { prefersReducedMotion, setMotion } from "@/lib/football";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -22,76 +25,151 @@ export const Route = createFileRoute("/")({
   component: Home,
 });
 
+const DEFICIT = 5;
+
+const MISSES: Record<Exclude<ShotOutcome, "goal">, string> = {
+  over: "Over the bar. Try again.",
+  wide: "Wide of the post. Try again.",
+  post: "Off the woodwork. So close.",
+};
+
+function goalLine(goals: number) {
+  if (goals < DEFICIT) return `${DEFICIT - goals} more to level it. Tap the goal to shoot.`;
+  if (goals === DEFICIT) return "Level on aggregate. One more wins it.";
+  return "That's the comeback. Now do it with your own XI.";
+}
+
 function Home() {
+  const rootRef = useRef<HTMLElement>(null);
+  const backRef = useRef<HTMLCanvasElement>(null);
+  const frontRef = useRef<HTMLCanvasElement>(null);
+  const mouthRef = useRef<HTMLButtonElement>(null);
+  const spotRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const sceneRef = useRef<ReturnType<typeof createGoalScene> | null>(null);
+  const goalsRef = useRef(0);
+  const [goals, setGoals] = useState(0);
+  // null until mounted: the server cannot know the device setting.
+  const [motion, setMotionState] = useState<boolean | null>(null);
+  const [line, setLine] = useState("Five goals down. Tap the goal to shoot.");
+
+  useEffect(() => setMotionState(!prefersReducedMotion()), []);
+
+  useEffect(() => {
+    if (motion === null) return;
+    const scene = createGoalScene({
+      root: rootRef.current!,
+      back: backRef.current!,
+      front: frontRef.current!,
+      mouth: mouthRef.current!,
+      spot: spotRef.current!,
+      onOutcome: (outcome) => {
+        if (outcome !== "goal") {
+          setLine(MISSES[outcome]);
+          return;
+        }
+        goalsRef.current += 1;
+        setGoals(goalsRef.current);
+        setLine(goalLine(goalsRef.current));
+        if (goalsRef.current === DEFICIT + 1) scene.celebrate();
+        if (motion)
+          titleRef.current?.animate(
+            [
+              { transform: "scale(1)" },
+              { transform: "scale(0.972)", offset: 0.18 },
+              { transform: "scale(1.008)", offset: 0.5 },
+              { transform: "scale(1)" },
+            ],
+            { duration: 520, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+          );
+      },
+    });
+    sceneRef.current = scene;
+    // The page opens on a goal: the first one back.
+    const opener = motion ? window.setTimeout(() => scene.shoot(), 650) : 0;
+    return () => {
+      window.clearTimeout(opener);
+      scene.destroy();
+    };
+  }, [motion]);
+
+  const toggleMotion = () => {
+    setMotion(!motion);
+    setMotionState(!motion);
+  };
+
+  const shoot = (e: MouseEvent) => {
+    // Keyboard presses carry no pointer position, so they pick a corner.
+    if (e.detail === 0) return sceneRef.current?.shoot();
+    const r = rootRef.current!.getBoundingClientRect();
+    sceneRef.current?.shoot({ x: e.clientX - r.left, y: e.clientY - r.top });
+  };
+
   return (
-    <main className="relative min-h-screen overflow-hidden">
+    <main ref={rootRef} className="home-stage relative flex min-h-svh flex-col overflow-hidden">
       <img
         src={stadium}
-        alt="Floodlit football stadium at night"
+        alt=""
         width={1920}
         height={1088}
-        className="absolute inset-0 h-full w-full object-cover"
+        className="absolute inset-0 h-full w-full object-cover object-top"
       />
-      <div className="absolute inset-0" style={{ background: "var(--gradient-night)" }} />
-      <div className="animate-flood pointer-events-none absolute -top-40 left-1/2 h-[70vh] w-[120vw] -translate-x-1/2 bg-[radial-gradient(closest-side,oklch(0.9_0.09_88/22%),transparent)]" />
+      <div className="absolute inset-0 bg-[#0a4a86] mix-blend-color" />
+      <canvas ref={backRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
+      <canvas
+        ref={frontRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+      />
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-6 py-20 text-center">
-        <p className="animate-rise text-[11px] uppercase tracking-[0.5em] text-gold-soft/70">
-          Second Leg · Trailing 0–5
-        </p>
-        <div className="w-full max-w-xl">
-          <h1
-            className="animate-rise text-gradient-gold mt-7 font-display text-[3.1rem] font-black leading-[0.98] tracking-[0.05em] sm:text-8xl sm:tracking-[0.09em]"
-            style={{ animationDelay: "80ms" }}
-          >
-            THE
-            <br />
-            COMEBACK
-          </h1>
-          <p
-            className="animate-rise mt-3 pr-1 text-right font-body text-[11px] font-light tracking-[0.14em] text-gold-soft/45"
-            style={{ animationDelay: "200ms" }}
-          >
-            Designed by Loke
-          </p>
+      {/* Anywhere above the grass is a shot; only the goal itself is the labelled button. */}
+      <div onClick={shoot} className="relative flex flex-1 cursor-crosshair flex-col items-center justify-end pt-6">
+        <div className="mb-6 flex items-stretch overflow-hidden rounded-md font-display font-extrabold uppercase leading-none text-[#14251c] sm:mb-8">
+          <span className="flex items-center bg-foreground px-3 text-lg sm:px-4 sm:text-xl">You</span>
+          <span className="flex min-w-24 items-center justify-center gap-2 bg-gold px-4 py-2 text-3xl tabular-nums sm:text-4xl">
+            <span key={goals} className={goals ? "animate-score" : ""}>{goals}</span>
+            <span>–</span>
+            <span>{DEFICIT}</span>
+          </span>
+          <span className="flex items-center bg-foreground px-3 text-lg sm:px-4 sm:text-xl">Them</span>
         </div>
-        <p
-          className="animate-rise mt-7 max-w-md text-balance text-sm leading-relaxed text-foreground/75 sm:text-base"
-          style={{ animationDelay: "160ms" }}
-        >
-          Every legend began with an impossible night.
-        </p>
 
-        <div className="animate-rise mt-12 flex w-full flex-col items-center gap-4" style={{ animationDelay: "240ms" }}>
-          <Link
-            to="/play"
-            className="btn-gold animate-glow w-full max-w-sm rounded-md px-10 py-4 font-display text-sm font-bold uppercase"
-          >
+        <button
+          ref={mouthRef}
+          type="button"
+          aria-label="Shoot at the goal"
+          className="goal-mouth relative cursor-crosshair"
+        />
+        <h1 className="goal-title pointer-events-none absolute bottom-0 z-10 font-display font-black uppercase">
+          <span ref={titleRef} className="block">
+            The <br className="sm:hidden" />
+            Comeback
+          </span>
+        </h1>
+      </div>
+
+      <div className="relative z-30 flex flex-col items-center px-5 pb-6 text-center">
+        <div ref={spotRef} aria-hidden="true" className="pointer-events-none h-[clamp(5.5rem,17svh,10rem)] w-px" />
+        <p aria-live="polite" className="min-h-6 text-base font-semibold text-foreground">
+          {line}
+        </p>
+        <div className="mt-4 grid w-full max-w-xl gap-3 sm:grid-cols-2">
+          <Link to="/play" className="btn-gold rounded-md px-6 py-4 font-display text-xl font-extrabold uppercase">
             Make History
           </Link>
-          <Link
-            to="/versus"
-            className="btn-gold w-full max-w-sm rounded-md px-10 py-4 font-display text-sm font-bold uppercase"
-          >
+          <Link to="/versus" className="btn-chalk rounded-md px-6 py-4 font-display text-xl font-extrabold uppercase">
             Play vs Enemy
           </Link>
-          <Link
-            to="/how-to-play"
-            className="btn-ghost-gold rounded-md px-8 py-3 text-[11px] font-medium uppercase"
-          >
-            How To Play
-          </Link>
-          <Link
-            to="/history"
-            className="btn-ghost-gold rounded-md px-8 py-3 text-[11px] font-medium uppercase"
-          >
-            Football History
-          </Link>
         </div>
-
-        <p className="absolute bottom-6 text-[10px] uppercase tracking-[0.35em] text-muted-foreground/60">
-          Version 1.0
-        </p>
+        <nav className="mt-3 flex flex-wrap justify-center gap-x-6 text-[15px] font-semibold">
+          <Link to="/how-to-play" className="link-chalk py-3">How to play</Link>
+          <Link to="/history" className="link-chalk py-3">Football history</Link>
+          <Link to="/rivals" className="link-chalk py-3">Hall of Rivals</Link>
+          <button type="button" onClick={toggleMotion} className="link-chalk py-3">
+            {motion === false ? "Turn animations on" : "Turn animations off"}
+          </button>
+        </nav>
+        <p className="mt-1 text-xs text-foreground/80">Designed by Loke</p>
       </div>
     </main>
   );

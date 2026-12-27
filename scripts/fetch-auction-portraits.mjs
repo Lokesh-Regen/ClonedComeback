@@ -46,6 +46,10 @@ const WIKI_TITLE = {
   "Javier Zanetti": "Javier Zanetti",
   "Ousmane Dembélé": "Ousmane Dembélé",
   "Kylian Mbappé": "Kylian Mbappé",
+  // Search finds a namesake or a relative for these three.
+  "Emiliano Martínez": "Emiliano Martínez",
+  "Frank Lampard": "Frank Lampard",
+  "David Beckham": "David Beckham",
 };
 
 function slug(name) {

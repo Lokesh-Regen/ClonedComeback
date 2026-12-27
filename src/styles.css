@@ -62,43 +62,42 @@
 }
 
 :root {
+  /* Matchday palette: mown pitch, chalk white, orange match ball.
+     "gold" is the original token name for the accent and is kept so every screen follows it. */
   --radius: 0.5rem;
-  --background: oklch(0.16 0.012 260);
-  --foreground: oklch(0.97 0.005 100);
-  --card: oklch(0.21 0.014 262 / 70%);
-  --card-foreground: oklch(0.97 0.005 100);
-  --popover: oklch(0.19 0.014 262);
-  --popover-foreground: oklch(0.97 0.005 100);
-  --primary: oklch(0.82 0.14 85);
-  --primary-foreground: oklch(0.18 0.02 70);
-  --secondary: oklch(0.27 0.016 262);
-  --secondary-foreground: oklch(0.95 0.005 100);
-  --muted: oklch(0.26 0.014 262);
-  --muted-foreground: oklch(0.72 0.012 260);
-  --accent: oklch(0.3 0.03 85);
-  --accent-foreground: oklch(0.9 0.1 85);
-  --destructive: oklch(0.6 0.22 25);
-  --destructive-foreground: oklch(0.98 0.005 100);
-  --border: oklch(0.85 0.09 85 / 18%);
-  --input: oklch(0.85 0.09 85 / 22%);
-  --ring: oklch(0.82 0.14 85);
-  --gold: oklch(0.84 0.14 86);
-  --gold-soft: oklch(0.92 0.09 92);
-  --gradient-gold: linear-gradient(135deg, oklch(0.92 0.09 92), oklch(0.78 0.15 78));
-  --gradient-night: linear-gradient(180deg, oklch(0.14 0.012 260 / 55%), oklch(0.1 0.01 260 / 92%));
-  --gradient-ucl:
-    radial-gradient(130% 80% at 50% 0%, oklch(0.32 0.12 255 / 42%), transparent 60%),
-    radial-gradient(100% 70% at 50% 110%, oklch(0.3 0.1 310 / 25%), transparent 55%),
-    linear-gradient(180deg, oklch(0.13 0.045 262 / 88%), oklch(0.1 0.04 268 / 95%));
-  --shadow-gold: 0 18px 50px -18px oklch(0.82 0.14 85 / 55%);
-  --shadow-deep: 0 24px 60px -24px oklch(0 0 0 / 80%);
-  --legend-1: oklch(0.72 0.02 260);
-  --legend-2: oklch(0.68 0.13 250);
-  --legend-3: oklch(0.72 0.15 150);
-  --legend-4: oklch(0.84 0.14 86);
-  --legend-5: oklch(0.72 0.18 305);
-  --font-display: "Cinzel", Georgia, serif;
-  --font-body: "Inter Tight", system-ui, sans-serif;
+  --background: oklch(0.27 0.066 155);
+  --foreground: oklch(0.985 0.008 100);
+  --card: oklch(0.24 0.06 156);
+  --card-foreground: oklch(0.985 0.008 100);
+  --popover: oklch(0.24 0.06 156);
+  --popover-foreground: oklch(0.985 0.008 100);
+  --primary: oklch(0.78 0.165 58);
+  --primary-foreground: oklch(0.22 0.045 155);
+  --secondary: oklch(0.36 0.08 153);
+  --secondary-foreground: oklch(0.985 0.008 100);
+  --muted: oklch(0.33 0.07 154);
+  --muted-foreground: oklch(0.87 0.035 145);
+  --accent: oklch(0.36 0.08 153);
+  --accent-foreground: oklch(0.985 0.008 100);
+  --destructive: oklch(0.74 0.16 25);
+  --destructive-foreground: oklch(0.2 0.04 25);
+  --border: oklch(0.985 0.008 100 / 20%);
+  --input: oklch(0.985 0.008 100 / 34%);
+  --ring: oklch(0.78 0.165 58);
+  --gold: oklch(0.78 0.165 58);
+  --gold-soft: oklch(0.95 0.03 95);
+  --gold-edge: oklch(0.6 0.15 48);
+  --panel: oklch(0.255 0.064 156 / 94%);
+  --shadow-deep: 0 14px 30px -18px oklch(0.12 0.04 156 / 90%);
+  --legend-1: oklch(0.86 0.02 140);
+  --legend-2: oklch(0.8 0.11 235);
+  --legend-3: oklch(0.86 0.17 140);
+  --legend-4: oklch(0.88 0.16 92);
+  --legend-5: oklch(0.8 0.16 55);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --font-display: "Saira Extra Condensed", "Arial Narrow", sans-serif;
+  --font-body: "Figtree", system-ui, sans-serif;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -169,95 +168,267 @@
   --font-body: var(--font-body);
 }
 
+/* Game screens: the ground at night. Slate, so the green team sheet stands apart from the page. */
+.theme-night {
+  --background: oklch(0.2 0.022 250);
+  --card: oklch(0.22 0.024 250);
+  --secondary: oklch(0.33 0.03 250);
+  --muted: oklch(0.3 0.028 250);
+  --muted-foreground: oklch(0.86 0.018 240);
+  --primary-foreground: oklch(0.2 0.03 60);
+  --panel: oklch(0.225 0.025 250 / 95%);
+  --night-top: oklch(0.29 0.035 250);
+  --night-low: oklch(0.17 0.02 250);
+  --seat: oklch(0.36 0.035 250);
+  --pylon: oklch(0.36 0.02 250);
+  --shadow-deep: 0 14px 30px -18px oklch(0.1 0.02 250 / 90%);
+  color: var(--foreground);
+}
+
+/* European nights: the same ground under blue lights. */
+.theme-ucl {
+  --background: oklch(0.24 0.08 264);
+  --card: oklch(0.22 0.075 264);
+  --secondary: oklch(0.34 0.1 262);
+  --muted: oklch(0.31 0.09 263);
+  --muted-foreground: oklch(0.87 0.035 255);
+  --primary-foreground: oklch(0.2 0.06 264);
+  --panel: oklch(0.225 0.075 264 / 94%);
+  --night-top: oklch(0.33 0.125 262);
+  --night-low: oklch(0.2 0.08 264);
+  --seat: oklch(0.42 0.14 262);
+  --pylon: oklch(0.4 0.08 262);
+  color: var(--foreground);
+}
+
+/* Night sky behind the stand, see StadiumBackdrop. */
+.stadium-night {
+  background: linear-gradient(180deg, var(--night-top), var(--night-low));
+}
+
+/* Headings are plain chalk; the name is kept from the first design. */
 @utility text-gradient-gold {
-  background: var(--gradient-gold);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--foreground);
 }
 
 @utility btn-gold {
-  background: var(--gradient-gold);
+  background: var(--gold);
   color: var(--primary-foreground);
-  box-shadow: var(--shadow-gold);
-  letter-spacing: 0.18em;
-  transition: transform 0.25s ease, filter 0.25s ease;
-  &:hover {
-    transform: translateY(-2px);
-    filter: brightness(1.06);
+  box-shadow: 0 3px 0 var(--gold-edge);
+  letter-spacing: 0.03em;
+  transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out), background-color 160ms ease;
+  &:active {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--gold-edge);
   }
   &:disabled {
-    opacity: 0.45;
+    opacity: 0.5;
     transform: none;
-    filter: grayscale(0.4);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      background: oklch(0.83 0.155 66);
+    }
+  }
+}
+
+@utility btn-chalk {
+  background: var(--foreground);
+  color: var(--primary-foreground);
+  box-shadow: 0 3px 0 oklch(0.76 0.03 120);
+  letter-spacing: 0.03em;
+  transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out), background-color 160ms ease;
+  &:active {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 oklch(0.76 0.03 120);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: oklch(0.94 0.03 100);
+    }
   }
 }
 
 @utility btn-ghost-gold {
-  border: 1px solid var(--border);
-  color: var(--gold-soft);
-  letter-spacing: 0.18em;
-  transition: background 0.25s ease, border-color 0.25s ease;
-  &:hover {
-    background: oklch(0.85 0.09 85 / 10%);
-    border-color: var(--gold);
+  border: 2px solid oklch(0.985 0.008 100 / 45%);
+  color: var(--foreground);
+  letter-spacing: 0.02em;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 140ms var(--ease-out);
+  &:active {
+    transform: scale(0.98);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: oklch(0.985 0.008 100 / 10%);
+      border-color: var(--foreground);
+    }
   }
 }
 
+@utility link-chalk {
+  color: var(--foreground);
+  background: linear-gradient(currentColor, currentColor) 0 calc(100% - 0.6rem) / 0 2px no-repeat;
+  transition: background-size 220ms var(--ease-out);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-size: 100% 2px;
+    }
+  }
+}
+
+@utility bg-panel {
+  background: var(--panel);
+}
+
 @utility glass-card {
-  background: oklch(0.2 0.014 262 / 62%);
-  backdrop-filter: blur(14px);
+  background: var(--panel);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-deep);
 }
 
-@keyframes floodlight {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 0.85; }
+:where(a, button, input):focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
 }
+
+/* ---------- home goal ---------- */
+
+/* The scene reads this box, so the drawn posts always match it. */
+.goal-mouth {
+  width: min(86vw, 62rem, 104svh);
+  aspect-ratio: 2.55;
+}
+.goal-title {
+  width: min(86vw, 62rem, 104svh);
+  aspect-ratio: 2.55;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  container-type: inline-size;
+  letter-spacing: -0.005em;
+  line-height: 0.84;
+  text-shadow: 0 0.03em 0.12em oklch(0.15 0.05 200 / 55%);
+}
+.goal-title > span {
+  font-size: 19.5cqw;
+}
+@media (max-width: 639px) {
+  .goal-mouth,
+  .goal-title {
+    width: 88vw;
+    aspect-ratio: 1.42;
+  }
+  .goal-title > span {
+    font-size: 28cqw;
+  }
+}
+
+/* ---------- motion ---------- */
+
 @keyframes rise {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes glowPulse {
-  0%, 100% { box-shadow: 0 0 0 0 oklch(0.82 0.14 85 / 30%); }
-  50% { box-shadow: 0 0 34px 6px oklch(0.82 0.14 85 / 22%); }
-}
-@keyframes screenIn {
-  from { opacity: 0; transform: translateY(10px) scale(0.98); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translateY(12px); }
 }
 @keyframes popIn {
-  from { opacity: 0; transform: translateY(12px) scale(0.96); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
 }
 @keyframes fadeFast {
   from { opacity: 0; }
-  to { opacity: 1; }
 }
-@keyframes eventIn {
-  0% { opacity: 0; transform: translateY(10px); box-shadow: none; }
-  55% { opacity: 1; transform: translateY(0); box-shadow: 0 0 0 1px oklch(0.85 0.09 85 / 35%); }
-  100% { opacity: 1; transform: none; box-shadow: none; }
+@keyframes scoreIn {
+  from { opacity: 0; transform: translateY(-60%); }
+}
+@keyframes callIn {
+  from { transform: translateY(102%); }
+}
+@keyframes wordsIn {
+  from { opacity: 0; transform: translateX(-14px); }
+}
+@keyframes siu {
+  from { opacity: 0; transform: translateY(70%) scale(1.5); }
 }
 
-@utility animate-flood { animation: floodlight 7s ease-in-out infinite; }
-@utility animate-rise { animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
-@utility animate-glow { animation: glowPulse 3.2s ease-in-out infinite; }
-@utility animate-screen { animation: screenIn 0.36s ease-in-out both; }
-@utility animate-pop { animation: popIn 0.3s ease-in-out both; }
-@utility animate-fade-fast { animation: fadeFast 0.25s ease-in-out both; }
-@utility animate-event { animation: eventIn 0.5s ease-in-out both; }
+@utility animate-screen { animation: rise 360ms var(--ease-out) backwards; }
+@utility animate-pop { animation: popIn 260ms var(--ease-out) backwards; }
+@utility animate-fade-fast { animation: fadeFast 200ms var(--ease-out) backwards; }
+@utility animate-event { animation: rise 320ms var(--ease-out) backwards; }
+@utility animate-score { display: inline-block; animation: scoreIn 280ms var(--ease-out) backwards; }
 
-@keyframes legendGlow {
-  0%, 100% { filter: drop-shadow(0 0 0 transparent); opacity: 0.92; }
-  50% { filter: drop-shadow(0 0 12px currentColor); opacity: 1; }
+.draft-ball {
+  transition: transform 700ms var(--ease-in-out);
 }
-@utility animate-legend-glow { animation: legendGlow 2.8s ease-in-out infinite; }
+
+/* ---------- live match ---------- */
+
+.match-pitch {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background: #1d6a3a;
+  container-type: inline-size;
+}
+/* The big screen under the picture: who scored, saved, missed or walked. */
+.moment-call {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 3cqw;
+  padding-inline: 4cqw;
+  background: var(--tone);
+  color: #14251c;
+  animation: callIn 320ms var(--ease-out) backwards;
+  &[data-tone="us"] { --tone: #ff9a3d; }
+  &[data-tone="them"] { --tone: #5cc3ff; }
+  &[data-tone="red"] { --tone: #e5302b; color: #fff; }
+}
+.moment-face {
+  position: relative;
+  flex: none;
+  width: 13cqw;
+  aspect-ratio: 1 / 1.383;
+  overflow: hidden;
+  border-radius: 0.5cqw 0.5cqw 0 0;
+  & img { position: absolute; max-width: none; }
+}
+.moment-call-goal .moment-face { width: 19cqw; margin-top: -5cqw; }
+.moment-words {
+  min-width: 0;
+  flex: 1;
+  align-self: center;
+  padding-block: 1.6cqw 1.8cqw;
+  animation: wordsIn 380ms 90ms var(--ease-out) backwards;
+}
+.moment-title {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--call-size);
+  line-height: 0.95;
+  text-wrap: balance;
+}
+.moment-sub {
+  display: block;
+  margin-top: 0.8cqw;
+  font-size: clamp(0.75rem, 2.5cqw, 1.05rem);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.siu-letter {
+  display: inline-block;
+  animation: siu 420ms var(--ease-out) backwards;
+}
+
+/* Set from the device preference or the switch on the home screen. */
+html[data-motion="off"] {
+  & :is(.animate-screen, .animate-pop, .animate-event, .animate-score) { animation-name: fadeFast; }
+  & .draft-ball { transition: none; }
+  & :is(.moment-call, .moment-words, .siu-letter) { animation-name: fadeFast; animation-delay: 0ms !important; }
+}
 
 /* UCL Night accents */
-@utility ucl-accent { color: oklch(0.8 0.13 225); }
-@utility ucl-crest-glow { filter: drop-shadow(0 0 4px oklch(0.82 0.14 225 / 90%)); }
+@utility ucl-accent { color: oklch(0.84 0.11 225); }
+@utility ucl-crest-glow { filter: drop-shadow(0 0 3px oklch(0.985 0.008 100 / 60%)); }
 
 /* Juventus-only exception: near-black crest rendered light on the dark UCL bg. */
 .ucl-crest-light {

@@ -114,7 +114,7 @@ export function LivePenaltyOverlay({
   return (
     <div className="animate-fade-fast fixed inset-0 z-50 flex items-end justify-center bg-background/90 p-4 backdrop-blur-sm sm:items-center">
       <div className="glass-card w-full max-w-sm rounded-xl p-5">
-        <p className="text-center text-[10px] uppercase tracking-[0.35em] text-gold">
+        <p className="text-center text-xs uppercase tracking-[0.04em] text-gold">
           {minute}' · Penalty
         </p>
         <p className="mt-2 text-center text-sm text-foreground/85">
@@ -153,14 +153,14 @@ export function LivePenaltyOverlay({
           </div>
         )}
         {view?.myChoice && !view.resolved && (
-          <p className="mt-3 text-center text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+          <p className="mt-3 text-center text-[13px] uppercase tracking-[0.04em] text-muted-foreground">
             {view.oppLocked ? "Revealing…" : `Waiting for ${oppName}…`}
             {!view.oppOnline && " · paused"}
           </p>
         )}
         {view?.resolved && (
           <p
-            className={`mt-4 text-center font-display text-xl font-bold ${view.resolved === "goal" ? "text-emerald-400" : "text-red-400"}`}
+            className={`mt-4 text-center font-display text-2xl font-bold ${view.resolved === "goal" ? "text-emerald-400" : "text-red-400"}`}
           >
             {view.resolved === "goal" ? "GOAL!" : "SAVED!"}
           </p>

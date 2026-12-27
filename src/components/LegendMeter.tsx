@@ -20,15 +20,14 @@ export function LegendMeter({ rating, chem }: { rating: number; chem: number }) 
 
   return (
     <section className="glass-card mt-6 rounded-lg px-4 py-5" aria-label="Legend meter">
-      <p className="text-center text-[10px] uppercase tracking-[0.35em] text-muted-foreground">Legend Meter</p>
+      <p className="text-center text-xs uppercase tracking-[0.04em] text-muted-foreground">Legend Meter</p>
 
       <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full border border-border/60 bg-secondary/50">
         <div
           className="h-full rounded-full transition-[width] duration-[1400ms] ease-out"
           style={{
             width: `${fill * 100}%`,
-            background: `linear-gradient(90deg, color-mix(in oklab, ${tier.color} 45%, transparent), ${tier.color})`,
-            boxShadow: `0 0 18px -2px ${tier.color}`,
+            background: tier.color,
           }}
         />
       </div>
@@ -37,7 +36,7 @@ export function LegendMeter({ rating, chem }: { rating: number; chem: number }) 
         className={`mt-5 text-center transition-all duration-700 ${revealed ? "opacity-100 blur-0" : "translate-y-1 opacity-0 blur-[2px]"}`}
       >
         <p
-          className="animate-legend-glow font-display text-xl font-bold uppercase tracking-[0.12em]"
+          className="font-display text-2xl font-bold uppercase tracking-[0.04em]"
           style={{ color: tier.color }}
         >
           {tier.emoji} {tier.label}

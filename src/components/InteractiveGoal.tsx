@@ -48,15 +48,15 @@ export function InteractiveGoal({
         @keyframes pen-dive-R { to { transform: translate(78px, 10px) rotate(32deg); } }
         @keyframes pen-dive-C { to { transform: translate(0, -6px) scale(1.04); } }
       `}</style>
-      <p className="mb-2 text-center text-[11px] uppercase tracking-[0.28em] text-muted-foreground">
+      <p className="mb-2 text-center text-[13px] uppercase tracking-[0.04em] text-muted-foreground">
         {role === "shot" ? "You shoot" : "You save"}
       </p>
 
       <svg viewBox="0 0 320 230" className="w-full overflow-visible" role="img" aria-label="Penalty">
         <defs>
           <linearGradient id="pen-grass" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#1f6b3a" />
-            <stop offset="100%" stopColor="#134028" />
+            <stop offset="0%" stopColor="#2b9149" />
+            <stop offset="100%" stopColor="#1d6f37" />
           </linearGradient>
           <linearGradient id="pen-net" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#dbe7f5" stopOpacity="0.35" />
@@ -68,8 +68,8 @@ export function InteractiveGoal({
         <path d="M118 230 L148 150 L172 150 L202 230" fill="none" stroke="#f4f1e4" strokeOpacity="0.35" strokeWidth="2" />
 
         {/* Goal */}
-        <rect x="48" y="18" width="224" height="108" fill="url(#pen-net)" stroke="#f7f3e8" strokeWidth="4" />
-        <line x1="48" y1="18" x2="272" y2="18" stroke="#f4e4a8" strokeWidth="6" />
+        <rect x="48" y="18" width="224" height="108" fill="url(#pen-net)" stroke="#fbfaf4" strokeWidth="4" />
+        <line x1="48" y1="18" x2="272" y2="18" stroke="#fbfaf4" strokeWidth="6" />
         {[88, 128, 168, 208, 248].map((x) => (
           <line key={x} x1={x} y1="18" x2={x} y2="126" stroke="#fff" strokeOpacity="0.18" />
         ))}
@@ -102,7 +102,7 @@ export function InteractiveGoal({
                c0-8-6-16-16-16z"
             fill="#0e1a2b"
           />
-          <path d="M128 96 h-10 l-6 8 h12z M192 96 h10 l6 8 h-12z" fill="#f4e4a8" />
+          <path d="M128 96 h-10 l-6 8 h12z M192 96 h10 l6 8 h-12z" fill="#ff9a3d" />
         </g>
 
         {/* Ball */}
@@ -121,13 +121,13 @@ export function InteractiveGoal({
         <g style={{ animation: show ? undefined : "pen-bob 1.4s ease-in-out infinite", transformOrigin: "150px 200px" }}>
           <ellipse cx="150" cy="214" rx="26" ry="5" fill="#000" opacity="0.28" />
           <g style={{ transformOrigin: "146px 188px", animation: show ? "pen-plant 0.45s ease-out forwards" : undefined }}>
-            <path d="M138 188 L128 214 L142 214 L150 190 Z" fill="#111827" />
+            <path d="M138 188 L128 214 L142 214 L150 190 Z" fill="#10261b" />
           </g>
-          <path d="M142 150 h22 c8 10 8 22 2 34 h-18 c-6-10-8-22-6-34z" fill="#111827" />
-          <circle cx="154" cy="140" r="11" fill="#111827" />
-          <path d="M150 158 L132 176" stroke="#111827" strokeWidth="7" strokeLinecap="round" />
+          <path d="M142 150 h22 c8 10 8 22 2 34 h-18 c-6-10-8-22-6-34z" fill="#10261b" />
+          <circle cx="154" cy="140" r="11" fill="#10261b" />
+          <path d="M150 158 L132 176" stroke="#10261b" strokeWidth="7" strokeLinecap="round" />
           <g style={{ transformOrigin: "156px 162px", animation: show ? "pen-kick 0.5s ease-out forwards" : undefined }}>
-            <path d="M156 162 L188 150 L196 162 L168 176 Z" fill="#111827" />
+            <path d="M156 162 L188 150 L196 162 L168 176 Z" fill="#10261b" />
           </g>
         </g>
       </svg>
