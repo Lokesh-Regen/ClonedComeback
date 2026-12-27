@@ -43,6 +43,11 @@ import {
   type Side,
 } from "@/game/versus";
 import {
+  auctionLobbyFull,
+  auctionLobbyPlayerCount,
+  roomAuctionPlayerCount,
+} from "@/lib/auctionRoom";
+import {
   createRoom,
   fetchPicks,
   fetchRoom,
@@ -52,6 +57,7 @@ import {
   getDisplayName,
   joinRoom,
   setDisplayName,
+  startAuction,
   startDraft,
   submitPick,
   subscribeRoom,
@@ -67,6 +73,16 @@ import {
   validatePermanentName,
   type RivalPlayer,
 } from "@/lib/rivals";
+import { MultiplayerShootout } from "@/components/MultiplayerShootout";
+import { MultiplayerAuction } from "@/components/MultiplayerAuction";
+import { LivePenaltyOverlay } from "@/components/LivePenaltyOverlay";
+import { tally as tallyShootout } from "@/game/shootout";
+import {
+  AUCTION_GOAL_RATE_MULTIPLIER,
+  AUCTION_PLAYER_BY_ID,
+  auctionStrengthOf,
+  toPlayer,
+} from "@/game/auction";
 
 export const Route = createFileRoute("/versus")({
   head: () => ({
@@ -95,12 +111,29 @@ const KICKOFF_SECONDS = 10;
 const MS_PER_MINUTE = 100;
 const FULL_TIME_HOLD_MS = 1800;
 
-type Stage = "menu" | "lobby" | "draft" | "review" | "match" | "end";
+type Stage =
+  | "menu"
+  | "lobby"
+  | "auction"
+  | "draft"
+  | "review"
+  | "match"
+  | "shootout"
+  | "end";
+type ShootoutOutcome = {
+  winner: "host" | "guest";
+  hostPens: number;
+  guestPens: number;
+};
 
 function squadFrom(picks: Pick[]): Squad {
   const squad: Squad = {};
   for (const p of picks) {
-    const player = PLAYER_BY_ID[p.player_id] ?? UCL_PLAYER_BY_ID[p.player_id];
+    const auction = AUCTION_PLAYER_BY_ID[p.player_id];
+    const player =
+      PLAYER_BY_ID[p.player_id] ??
+      UCL_PLAYER_BY_ID[p.player_id] ??
+      (auction ? toPlayer(auction) : undefined);
     if (player) squad[p.slot] = player;
   }
   return squad;
@@ -110,6 +143,7 @@ function Versus() {
   const [name, setName] = useState("");
   const [nameSaved, setNameSaved] = useState(false);
   const [mode, setMode] = useState<MultiplayerMode>("classic");
+  const [auctionPlayerCount, setAuctionPlayerCount] = useState<2 | 3 | 4>(2);
   const [stage, setStage] = useState<Stage>("menu");
   const [room, setRoom] = useState<Room | null>(null);
   const [picks, setPicks] = useState<Pick[]>([]);
@@ -162,12 +196,15 @@ function Versus() {
       (r) => setRoom(r),
       () => void refresh(room.id),
     );
+    if (room.mode === "auction" && room.status === "auctioning") {
+      return () => unsub();
+    }
     const poll = setInterval(() => void refresh(room.id).catch(() => undefined), 4000);
     return () => {
       unsub();
       clearInterval(poll);
     };
-  }, [room?.id, refresh]);
+  }, [room?.id, room?.mode, room?.status, refresh]);
 
   useEffect(() => {
     if (!room) return;
@@ -178,14 +215,21 @@ function Versus() {
       setStage("menu");
       return;
     }
-    if (room.status === "drafting" && (stage === "lobby" || stage === "menu")) setStage("draft");
-  }, [room?.status, stage]);
+    if (room.status === "auctioning" && (stage === "lobby" || stage === "menu")) {
+      setStage("auction");
+    }
+    if (room.status === "drafting" && (stage === "lobby" || stage === "menu" || stage === "auction")) {
+      setStage(room.mode === "auction" ? "review" : "draft");
+    }
+  }, [room?.status, stage, room?.mode]);
 
   const priorGeneration = useRef(room?.generation ?? 0);
   useEffect(() => {
-    if (room && room.generation > priorGeneration.current) setStage("draft");
+    if (room && room.generation > priorGeneration.current) {
+      setStage(room.mode === "auction" ? "auction" : "draft");
+    }
     priorGeneration.current = room?.generation ?? 0;
-  }, [room?.generation]);
+  }, [room?.generation, room?.mode]);
 
   if (!permLoaded) {
     return (
@@ -226,11 +270,13 @@ function Versus() {
         name={name}
         mode={mode}
         onModeChange={setMode}
+        auctionPlayerCount={auctionPlayerCount}
+        onAuctionPlayerCountChange={setAuctionPlayerCount}
         error={error}
         onEditName={() => setNameSaved(false)}
         onCreate={async () => {
           setError(null);
-          const res = await createRoom(name, mode);
+          const res = await createRoom(name, mode, auctionPlayerCount);
           if (res.error) return setError(res.error);
           setRoom(res.room!);
           setPicks([]);
@@ -242,7 +288,15 @@ function Versus() {
           if (res.error) return setError(res.error);
           setRoom(res.room!);
           await refresh(res.room!.id);
-          setStage(res.room!.status === "drafting" ? "draft" : "lobby");
+          setStage(
+            res.room!.status === "auctioning"
+              ? "auction"
+              : res.room!.status === "drafting"
+                ? res.room!.mode === "auction"
+                  ? "review"
+                  : "draft"
+                : "lobby",
+          );
         }}
       />
     );
@@ -261,6 +315,13 @@ function Versus() {
         error={error}
         onStart={async () => {
           setError(null);
+          if (room.mode === "auction") {
+            const res = await startAuction(room.id);
+            if (res.error) return setError(res.error);
+            setRoom(res.room!);
+            setStage("auction");
+            return;
+          }
           const teams = room.mode === "ucl" ? generateUclDraft() : generateDraft();
           const res = await startDraft(
             room.id,
@@ -275,6 +336,38 @@ function Versus() {
           setRoom(null);
           setStage("menu");
         }}
+      />
+    );
+  }
+
+  if (room.mode === "auction" && (stage === "auction" || room.status === "auctioning")) {
+    return (
+      <MultiplayerAuction
+        key={`${room.id}:${room.generation}:auction`}
+        room={room}
+        myName={myName}
+        onComplete={() => {
+          void refresh(room.id).then(() => setStage("review"));
+        }}
+      />
+    );
+  }
+
+  if (room.mode === "auction") {
+    return (
+      <DraftRoom
+        key={`${room.id}:${room.generation}`}
+        room={room}
+        teams={[]}
+        picks={picks}
+        me={me}
+        device={device}
+        oppDevice={oppDevice}
+        myName={myName}
+        oppName={oppName}
+        stage={stage === "auction" ? "review" : stage}
+        setStage={setStage}
+        onPicked={() => void refresh(room.id)}
       />
     );
   }
@@ -422,6 +515,8 @@ function Menu({
   name,
   mode,
   onModeChange,
+  auctionPlayerCount,
+  onAuctionPlayerCountChange,
   error,
   onCreate,
   onJoin,
@@ -430,7 +525,11 @@ function Menu({
   name: string;
   mode: MultiplayerMode;
   onModeChange: (m: MultiplayerMode) => void;
+  auctionPlayerCount: 2 | 3 | 4;
+  onAuctionPlayerCountChange: (n: 2 | 3 | 4) => void;
   error: string | null;
+  auctionPlayerCount: 2 | 3 | 4;
+  onAuctionPlayerCountChange: (n: 2 | 3 | 4) => void;
   onCreate: () => Promise<void>;
   onJoin: (code: string) => Promise<void>;
   onEditName: () => void;
@@ -456,20 +555,47 @@ function Menu({
           </button>
         </p>
 
-        <div className="glass-card mt-8 grid grid-cols-2 gap-1 rounded-lg p-1">
-          {(["classic", "ucl"] as MultiplayerMode[]).map((m) => (
+        <div className="glass-card mt-8 grid grid-cols-3 gap-1 rounded-lg p-1">
+          {(
+            [
+              ["classic", "Classic"],
+              ["ucl", "UCL Night"],
+              ["auction", "Auction XI"],
+            ] as const
+          ).map(([m, label]) => (
             <button
               key={m}
               disabled={busy}
               onClick={() => onModeChange(m)}
-              className={`rounded-md py-2.5 text-[10px] font-bold uppercase tracking-[0.2em] transition-colors ${
+              className={`rounded-md py-2.5 text-[9px] font-bold uppercase tracking-[0.12em] transition-colors sm:text-[10px] sm:tracking-[0.2em] ${
                 mode === m ? "bg-gold text-background" : "text-muted-foreground hover:text-gold"
               }`}
             >
-              {m === "classic" ? "Classic Mode" : "UCL Mode"}
+              {label}
             </button>
           ))}
         </div>
+
+        {mode === "auction" && (
+          <div className="glass-card mt-4 rounded-lg p-3">
+            <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Players</p>
+            <div className="mt-2 grid grid-cols-3 gap-1">
+              {([2, 3, 4] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onAuctionPlayerCountChange(n)}
+                  className={`rounded-md py-2 text-[10px] font-bold uppercase tracking-wide ${
+                    auctionPlayerCount === n ? "bg-gold text-background" : "text-muted-foreground"
+                  }`}
+                >
+                  {n} · {n === 2 ? "33" : n === 3 ? "44" : "55"} lots
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="mt-3 space-y-3">
           <button
@@ -544,7 +670,10 @@ function Lobby({
   onLeave: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const both = Boolean(room.guest_device);
+  const auction = room.mode === "auction";
+  const need = auction ? roomAuctionPlayerCount(room) : 2;
+  const joined = auction ? auctionLobbyPlayerCount(room) : room.guest_device ? 2 : 1;
+  const both = auction ? auctionLobbyFull(room) : Boolean(room.guest_device);
 
   const share = async () => {
     const url = `${window.location.origin}/versus`;
@@ -571,6 +700,11 @@ function Lobby({
         {room.mode === "ucl" && (
           <p className="ucl-accent mt-2 text-[10px] uppercase tracking-[0.35em]">UCL Night</p>
         )}
+        {room.mode === "auction" && (
+          <p className="mt-2 text-[10px] uppercase tracking-[0.35em] text-gold">
+            Auction XI · €100m · {need} players · {need === 2 ? "33" : need === 3 ? "44" : "55"} lots
+          </p>
+        )}
 
         <div className="mt-6 flex justify-center gap-3">
           <button
@@ -594,11 +728,24 @@ function Lobby({
           <LobbyRow name={room.host_name} ready />
           {room.guest_name ? (
             <LobbyRow name={room.guest_name} ready />
+          ) : auction ? (
+            <LobbyWaiting label={`Waiting for player 2 of ${need}…`} />
           ) : (
-            <div className="glass-card flex items-center gap-3 rounded-lg px-4 py-4">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-gold" />
-              <span className="text-sm text-foreground/60">Waiting for opponent…</span>
-            </div>
+            <LobbyWaiting label="Waiting for opponent…" />
+          )}
+          {auction && need >= 3 && (
+            room.seat2_name ? (
+              <LobbyRow name={room.seat2_name} ready />
+            ) : (
+              <LobbyWaiting label={`Waiting for player 3 of ${need}…`} />
+            )
+          )}
+          {auction && need >= 4 && (
+            room.seat3_name ? (
+              <LobbyRow name={room.seat3_name} ready />
+            ) : (
+              <LobbyWaiting label={`Waiting for player 4 of ${need}…`} />
+            )
           )}
         </div>
 
@@ -610,11 +757,15 @@ function Lobby({
             onClick={() => void onStart()}
             className="btn-gold mt-8 w-full rounded-md py-4 font-display text-sm font-bold uppercase disabled:opacity-40"
           >
-            Start Draft
+            {room.mode === "auction" ? "Start Auction" : "Start Draft"}
           </button>
         ) : (
           <p className="mt-8 text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
-            {both ? "Waiting for the host to start…" : "Waiting…"}
+            {both
+              ? "Waiting for the host to start…"
+              : auction
+                ? `${joined}/${need} in lobby…`
+                : "Waiting…"}
           </p>
         )}
 
@@ -626,6 +777,15 @@ function Lobby({
         </button>
       </div>
     </Shell>
+  );
+}
+
+function LobbyWaiting({ label }: { label: string }) {
+  return (
+    <div className="glass-card flex items-center gap-3 rounded-lg px-4 py-4">
+      <span className="h-2 w-2 animate-pulse rounded-full bg-gold" />
+      <span className="text-sm text-foreground/60">{label}</span>
+    </div>
   );
 }
 
@@ -676,15 +836,17 @@ function DraftRoom({
   const round = Math.min(myPicks.length, oppPicks.length);
 
   const ucl = room.mode === "ucl";
+  const auction = room.mode === "auction";
   const mySquad = useMemo(() => squadFrom(myPicks), [myPicks]);
   const oppSquad = useMemo(() => squadFrom(oppPicks), [oppPicks]);
   const myStrength = useMemo(
-    () => (ucl ? uclStrengthOf(mySquad) : strengthOf(mySquad)),
-    [ucl, mySquad],
+    () => (auction ? auctionStrengthOf(mySquad) : ucl ? uclStrengthOf(mySquad) : strengthOf(mySquad)),
+    [auction, ucl, mySquad],
   );
   const oppStrength = useMemo(
-    () => (ucl ? uclStrengthOf(oppSquad) : strengthOf(oppSquad)),
-    [ucl, oppSquad],
+    () =>
+      auction ? auctionStrengthOf(oppSquad) : ucl ? uclStrengthOf(oppSquad) : strengthOf(oppSquad),
+    [auction, ucl, oppSquad],
   );
   const myUclDrafted = useMemo(() => (ucl ? uclSquadHistorical(mySquad) : []), [ucl, mySquad]);
 
@@ -694,6 +856,7 @@ function DraftRoom({
   const [reveal, setReveal] = useState<{ round: number; mine: Player; theirs: Player } | null>(
     null,
   );
+  const [shootoutOutcome, setShootoutOutcome] = useState<ShootoutOutcome | null>(null);
   const revealedRef = useRef(-1);
   const [picking, setPicking] = useState<Player | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -746,8 +909,14 @@ function DraftRoom({
   );
 
   useEffect(() => {
+    if (auction) {
+      if (myPicks.length === 11 && oppPicks.length === 11 && (stage === "draft" || stage === "auction")) {
+        setStage("review");
+      }
+      return;
+    }
     if (round > 10 && stage === "draft" && !reveal) setStage("review");
-  }, [round, stage, reveal, setStage]);
+  }, [auction, round, stage, reveal, setStage, myPicks.length, oppPicks.length]);
 
   /* ----- post-draft ----- */
 
@@ -772,10 +941,34 @@ function DraftRoom({
     // Seeded by the room id only, so both devices simulate the identical match.
     // UCL mode feeds the hidden career-connection chemistry into the same
     // 120-200 strength pipeline instead of nationality chemistry.
+    // Auction XI: Classic RNG with auction rating+chem strength values.
     const chems = ucl ? { home: uclStrengthOf(h).chem, away: uclStrengthOf(g).chem } : null;
-    return simulateVersus(h, g, seedFrom(`${room.id}:${room.generation}`), chems);
-  }, [draftKey, room.id, room.generation, ucl]);
+    const strengthValues = auction
+      ? { home: auctionStrengthOf(h).value, away: auctionStrengthOf(g).value }
+      : undefined;
+    return simulateVersus(h, g, seedFrom(`${room.id}:${room.generation}`), chems, {
+      interactivePenalties: !auction,
+      strengthValues,
+      goalRateMultiplier: auction ? AUCTION_GOAL_RATE_MULTIPLIER : undefined,
+    });
+  }, [draftKey, room.id, room.generation, ucl, auction]);
   const result = useMemo(() => (versus ? fromPerspective(versus, me) : null), [versus, me]);
+  const displayResult = useMemo(() => {
+    if (!result) return null;
+    if (!shootoutOutcome) return result;
+    const hostWon = shootoutOutcome.winner === "host";
+    const iAmHost = me === "home";
+    return {
+      ...result,
+      won: iAmHost ? hostWon : !hostWon,
+      shootout: {
+        us: iAmHost ? shootoutOutcome.hostPens : shootoutOutcome.guestPens,
+        them: iAmHost ? shootoutOutcome.guestPens : shootoutOutcome.hostPens,
+        won: iAmHost ? hostWon : !hostWon,
+      },
+    };
+  }, [result, shootoutOutcome, me]);
+  const mpSide: "host" | "guest" = me === "home" ? "host" : "guest";
 
   // Shared kickoff moment: 10 seconds after the final pick landed, which both
   // devices read from the same database timestamp.
@@ -797,7 +990,9 @@ function DraftRoom({
     return (
       <Shell ucl={ucl}>
         <div className="animate-screen">
-          <h1 className="text-gradient-gold font-display text-3xl font-bold">Draft Complete</h1>
+          <h1 className="text-gradient-gold font-display text-3xl font-bold">
+            {auction ? "Auction Complete" : "Draft Complete"}
+          </h1>
           <p className="mt-1 text-xs uppercase tracking-[0.3em] text-muted-foreground">
             {myName} vs {oppName}
           </p>
@@ -805,7 +1000,7 @@ function DraftRoom({
             <OpponentRibbon name={oppName} squad={oppSquad} ucl={ucl} />
           </div>
           <div className="mt-5">
-            <Pitch squad={mySquad} ucl={ucl} />
+            <Pitch squad={mySquad} ucl={ucl} auction={auction} />
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3">
             <Stat label="Team Rating" value={myStrength.rating} />
@@ -827,7 +1022,7 @@ function DraftRoom({
     );
   }
 
-  if (stage === "match" && result) {
+  if (stage === "match" && result && versus) {
     return (
       <VersusMatchView
         result={result}
@@ -835,17 +1030,51 @@ function DraftRoom({
         myName={myName}
         oppName={oppName}
         ucl={ucl}
-        onDone={() => setStage("end")}
+        me={me}
+        mpSide={mpSide}
+        roomId={room.id}
+        generation={room.generation}
+        device={device}
+        mySquad={mySquad}
+        needsInteractiveShootout={Boolean(versus.needsInteractiveShootout)}
+        onDone={() => setStage(versus.needsInteractiveShootout ? "shootout" : "end")}
       />
     );
   }
 
-  if (stage === "end" && result && versus) {
+  if (stage === "shootout" && versus) {
+    return (
+      <MultiplayerShootout
+        roomId={room.id}
+        generation={room.generation}
+        device={device}
+        me={mpSide}
+        myName={myName}
+        oppName={oppName}
+        mySquad={mySquad}
+        oppSquad={oppSquad}
+        ucl={ucl}
+        onComplete={(winner, kicks) => {
+          const pens = tallyShootout(kicks);
+          setShootoutOutcome({
+            winner,
+            hostPens: pens.host,
+            guestPens: pens.guest,
+          });
+          setStage("end");
+        }}
+      />
+    );
+  }
+
+  if (stage === "end" && displayResult && versus) {
+    const endWinner =
+      shootoutOutcome?.winner ?? (versus.winner === "home" ? "host" : "guest");
     return (
       <VersusEnd
         room={room}
         onRefresh={onPicked}
-        result={result}
+        result={displayResult}
         mySquad={mySquad}
         oppSquad={oppSquad}
         myName={myName}
@@ -862,11 +1091,21 @@ function DraftRoom({
           guestName: room.guest_name ?? "Opponent",
           hostScore: versus.home,
           guestScore: versus.away,
-          winner: versus.winner === "home" ? "host" : "guest",
+          winner: endWinner,
           hostStar: starOf(hostSquad, versus.contributions),
           guestStar: starOf(guestSquad, versus.contributions),
         }}
       />
+    );
+  }
+
+  if (auction || !team) {
+    return (
+      <Shell>
+        <p className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+          Preparing kickoff…
+        </p>
+      </Shell>
     );
   }
 
@@ -978,7 +1217,7 @@ function DraftRoom({
             </div>
           )}
           <div className="mx-auto max-w-[280px]">
-            <Pitch squad={mySquad} compact ucl={ucl} />
+            <Pitch squad={mySquad} compact ucl={ucl} auction={auction} />
           </div>
         </div>
       </div>
@@ -1170,6 +1409,13 @@ function VersusMatchView({
   myName,
   oppName,
   ucl = false,
+  me,
+  mpSide,
+  roomId,
+  generation,
+  device,
+  mySquad,
+  needsInteractiveShootout = false,
   onDone,
 }: {
   result: MatchResult;
@@ -1177,38 +1423,113 @@ function VersusMatchView({
   myName: string;
   oppName: string;
   ucl?: boolean;
+  me: Side;
+  mpSide: "host" | "guest";
+  roomId: string;
+  generation: number;
+  device: string;
+  mySquad: Squad;
+  needsInteractiveShootout?: boolean;
   onDone: () => void;
 }) {
-  // The whole broadcast is a pure function of the shared kickoff timestamp, so
-  // a device that loads late catches up instantly and both see the same match.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 120);
     return () => clearInterval(t);
   }, []);
 
-  const total = result.extraTime || result.shootout ? 120 : 90;
+  const [events, setEvents] = useState(result.events);
+  const [resolvedPen, setResolvedPen] = useState<Set<number>>(() => new Set());
+  const [activePen, setActivePen] = useState<number | null>(null);
+
+  const total = result.extraTime || result.shootout || needsInteractiveShootout ? 120 : 90;
   const start = kickoffAt > 0 ? kickoffAt : now;
   const elapsed = Math.max(0, now - start);
-  const clock = Math.min(total, Math.floor(elapsed / MS_PER_MINUTE));
-  const fullTime = clock >= total;
+  const rawClock = Math.min(total, Math.floor(elapsed / MS_PER_MINUTE));
+  const holdMinute = activePen !== null ? events[activePen]?.minute : null;
+  const clock = holdMinute ?? rawClock;
+  const fullTime = rawClock >= total && activePen === null;
+
+  useEffect(() => {
+    if (activePen !== null) return;
+    const idx = events.findIndex(
+      (e, i) => e.kind === "pen-award" && e.minute <= rawClock && !resolvedPen.has(i),
+    );
+    if (idx >= 0) setActivePen(idx);
+  }, [events, rawClock, resolvedPen, activePen]);
 
   const shown = useMemo(
-    () => result.events.filter((e) => e.minute <= clock).reverse(),
-    [result, clock],
+    () =>
+      events
+        .filter((e, i) => e.minute <= clock && (e.kind !== "pen-award" || resolvedPen.has(i)))
+        .reverse(),
+    [events, clock, resolvedPen],
   );
 
   const doneRef = useRef(false);
   useEffect(() => {
-    if (doneRef.current) return;
+    if (doneRef.current || activePen !== null) return;
     if (elapsed >= total * MS_PER_MINUTE + FULL_TIME_HOLD_MS) {
       doneRef.current = true;
       onDone();
     }
-  }, [elapsed, total, onDone]);
+  }, [elapsed, total, onDone, activePen]);
 
   const scoreUs = shown.length ? Math.max(...shown.map((e) => e.us), 0) : 0;
   const scoreThem = shown.length ? Math.max(...shown.map((e) => e.them), 0) : 0;
+
+  const penEvent = activePen !== null ? events[activePen] : null;
+  const attackMp: "host" | "guest" =
+    penEvent?.side === "us"
+      ? mpSide
+      : penEvent?.side === "them"
+        ? mpSide === "host"
+          ? "guest"
+          : "host"
+        : mpSide;
+
+  const onPenaltyResolved = (outcome: "goal" | "save", takerId: string | null) => {
+    if (activePen === null) return;
+    const idx = activePen;
+    const base = events[idx]!;
+    const scoreBump = outcome === "goal" && base.side === "us";
+    const scoreBumpThem = outcome === "goal" && base.side === "them";
+    const last = events[idx - 1] ?? { us: 0, them: 0 };
+    const us = last.us + (scoreBump ? 1 : 0);
+    const them = last.them + (scoreBumpThem ? 1 : 0);
+    const next = events.slice();
+    next[idx] = {
+      ...base,
+      kind: outcome === "goal" ? "pen-goal" : "pen-miss",
+      icon: outcome === "goal" ? "⚽" : "🧤",
+      text:
+        outcome === "goal"
+          ? `Penalty scored${takerId ? "" : ""}!`
+          : "Penalty saved — the keeper reads it.",
+      us: base.side === "us" ? us : last.us,
+      them: base.side === "them" ? them : last.them,
+      playerId: takerId ?? base.playerId,
+    };
+  // Carry running score forward for later events
+    let runUs = next[idx]!.us;
+    let runThem = next[idx]!.them;
+    for (let j = idx + 1; j < next.length; j++) {
+      const e = next[j]!;
+      if (e.kind === "goal" || e.kind === "pen-goal") {
+        if (e.side === "us") runUs++;
+        else if (e.side === "them") runThem++;
+      }
+      next[j] = { ...e, us: runUs, them: runThem };
+    }
+    setEvents(next);
+    setResolvedPen((s) => new Set(s).add(idx));
+    setTimeout(() => setActivePen(null), outcome ? 1600 : 1200);
+  };
+
+  const livePlayers = useMemo(
+    () => (Object.values(mySquad) as Player[]).filter(Boolean),
+    [mySquad],
+  );
 
   return (
     <div>
@@ -1244,6 +1565,22 @@ function VersusMatchView({
           </p>
         )}
       </Shell>
+      {penEvent && activePen !== null && (
+        <LivePenaltyOverlay
+          roomId={roomId}
+          generation={generation}
+          device={device}
+          me={mpSide}
+          eventIndex={activePen}
+          minute={penEvent.minute}
+          attackSide={attackMp}
+          suggestedTaker={penEvent.playerId}
+          mySquad={mySquad}
+          oppName={oppName}
+          players={livePlayers}
+          onResolved={onPenaltyResolved}
+        />
+      )}
     </div>
   );
 }
@@ -1340,9 +1677,11 @@ function VersusEnd({
     });
     return map;
   }, [mySquad, result]);
+  const auction = room.mode === "auction";
   const oppStrength = useMemo(
-    () => (ucl ? uclStrengthOf(oppSquad) : strengthOf(oppSquad)),
-    [ucl, oppSquad],
+    () =>
+      auction ? auctionStrengthOf(oppSquad) : ucl ? uclStrengthOf(oppSquad) : strengthOf(oppSquad),
+    [auction, ucl, oppSquad],
   );
 
   return (
@@ -1358,25 +1697,40 @@ function VersusEnd({
       </div>
 
       <div className="glass-card animate-screen mt-8 rounded-xl p-5 text-center">
-        <div className="flex items-center justify-center gap-4">
-          <span className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
-            {myName}
-          </span>
-          <span className="font-display text-4xl font-bold">
-            {result.us} – {result.them}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
-            {oppName}
-          </span>
-        </div>
+        {result.shootout ? (
+          <>
+            <p className="text-[9px] uppercase tracking-[0.35em] text-muted-foreground">
+              {result.extraTime ? "After extra time" : "Full time"} · {result.us} – {result.them}
+            </p>
+            <p className="mt-2 text-[10px] uppercase tracking-[0.3em] text-gold">Penalties</p>
+            <div className="mt-1 flex items-center justify-center gap-4">
+              <span className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+                {myName}
+              </span>
+              <span className="font-display text-4xl font-bold tabular-nums">
+                {result.shootout.us} – {result.shootout.them}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+                {oppName}
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center justify-center gap-4">
+            <span className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+              {myName}
+            </span>
+            <span className="font-display text-4xl font-bold">
+              {result.us} – {result.them}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[11px] uppercase tracking-[0.25em] text-muted-foreground">
+              {oppName}
+            </span>
+          </div>
+        )}
         {result.usXg !== undefined && result.themXg !== undefined && (
           <p className="mt-3 text-sm font-semibold tabular-nums tracking-wide text-gold">
             xG {result.usXg.toFixed(2)} – {result.themXg.toFixed(2)}
-          </p>
-        )}
-        {result.shootout && (
-          <p className="mt-3 text-[11px] uppercase tracking-[0.3em] text-gold">
-            Penalties {result.shootout.us} – {result.shootout.them}
           </p>
         )}
         {result.extraTime && !result.shootout && (
@@ -1482,7 +1836,7 @@ function VersusEnd({
       </Section>
 
       <Section title="Your XI">
-        <Pitch squad={mySquad} badges={badges} ucl={ucl} />
+        <Pitch squad={mySquad} badges={badges} ucl={ucl} auction={auction} />
         <div className="mt-4 grid grid-cols-2 gap-3">
           <Stat label="Team Rating" value={rating} />
           <Stat label="Chemistry" value={chem} />
@@ -1490,7 +1844,7 @@ function VersusEnd({
       </Section>
 
       <Section title={`${oppName}'s XI`}>
-        <Pitch squad={oppSquad} ucl={ucl} />
+        <Pitch squad={oppSquad} ucl={ucl} auction={auction} />
         <div className="mt-4 grid grid-cols-2 gap-3">
           <Stat label="Team Rating" value={oppStrength.rating} />
           <Stat label="Chemistry" value={oppStrength.chem} />

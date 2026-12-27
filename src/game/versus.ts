@@ -58,6 +58,18 @@ export interface OpportunityObservation {
 export interface SimulationDiagnostics {
   uclOpportunityMultiplier?: number;
   onOpportunity?: (opportunity: OpportunityObservation) => void;
+  /** Multiplayer: spot kicks are chosen live; skip simulated shootout. */
+  interactivePenalties?: boolean;
+  /**
+   * Classic RNG path with custom 0..1 strength (Auction XI).
+   * Does not enable UCL traits / opportunity multipliers.
+   */
+  strengthValues?: { home: number; away: number };
+  /**
+   * Scales Poisson goal/pressure rates for both sides equally (diff unchanged → same relative edge).
+   * Used by Auction XI for higher totals without re-tuning strength.
+   */
+  goalRateMultiplier?: number;
 }
 
 export interface VersusEvent {
@@ -79,6 +91,8 @@ export interface VersusResult {
   awayXg: number;
   extraTime: boolean;
   shootout?: { home: number; away: number; winner: Side };
+  /** Set when level after ET and penalties will be played interactively. */
+  needsInteractiveShootout?: boolean;
   winner: Side;
   contributions: Record<string, Contribution>;
   homeScorers: ScorerLine[];
@@ -132,23 +146,34 @@ export function simulateVersus(
   chemOverride?: { home: number; away: number } | null,
   diagnostics?: SimulationDiagnostics,
 ): VersusResult {
+  const interactive = Boolean(diagnostics?.interactivePenalties);
   const rnd = mulberry32(seed);
-  const scoreHome = chemOverride ? 120 + 80 * uclStrengthOf(home).value : teamScore(home);
-  const scoreAway = chemOverride ? 120 + 80 * uclStrengthOf(away).value : teamScore(away);
+  const strengthValues = diagnostics?.strengthValues;
+  const scoreHome = strengthValues
+    ? 120 + 80 * strengthValues.home
+    : chemOverride
+      ? 120 + 80 * uclStrengthOf(home).value
+      : teamScore(home);
+  const scoreAway = strengthValues
+    ? 120 + 80 * strengthValues.away
+    : chemOverride
+      ? 120 + 80 * uclStrengthOf(away).value
+      : teamScore(away);
   const diff = scoreHome - scoreAway;
   const chanceCreation = chemOverride
     ? (diagnostics?.uclOpportunityMultiplier ?? UCL_OPPORTUNITY_MULTIPLIER)
     : 1;
-  const clamp = (v: number) => Math.max(0.25, Math.min(4.6, v));
+  const goalMul = diagnostics?.goalRateMultiplier ?? 1;
+  const clamp = (v: number) => Math.max(0.25, Math.min(4.6 * goalMul, v));
   const lambdas: Record<Side, number> = {
-    home: clamp(0.85 * Math.exp(diff / 55)),
-    away: clamp(0.85 * Math.exp(-diff / 55)),
+    home: clamp(0.85 * Math.exp(diff / 55) * goalMul),
+    away: clamp(0.85 * Math.exp(-diff / 55) * goalMul),
   };
   // Low-quality attacking pressure (shots, blocks, saves, misses): richer play,
   // scaled by rating + chemistry, with a small conversion rate.
   const pressure: Record<Side, number> = {
-    home: Math.max(1.5, Math.min(12, 5 * Math.exp(diff / 60))),
-    away: Math.max(1.5, Math.min(12, 5 * Math.exp(-diff / 60))),
+    home: Math.max(1.5, Math.min(12 * goalMul, 5 * Math.exp(diff / 60) * goalMul)),
+    away: Math.max(1.5, Math.min(12 * goalMul, 5 * Math.exp(-diff / 60) * goalMul)),
   };
 
   const squads: Record<Side, Squad> = { home, away };
@@ -334,8 +359,26 @@ export function simulateVersus(
           continue;
         }
         if (roll < 0.31 && gk && available[other(s)].has(gk.id)) {
-          contributions[gk.id].saves++;
-          add(t.m, "pen-miss", "❌", other(s), `Penalty saved! ${gk.name} guesses right.`, gk.id);
+          if (interactive) {
+            // Do not draw RNG here: the rest of the match must stay identical
+            // to the non-interactive simulation until the kick is resolved live.
+            const shooter = outfield(squads[s])
+              .filter(([, p]) => available[s].has(p.id))
+              .sort((a, b) => b[1].ovr - a[1].ovr || a[1].id.localeCompare(b[1].id))[0]?.[1];
+            add(
+              t.m,
+              "pen-award",
+              "🎯",
+              s,
+              shooter
+                ? `Penalty awarded. ${shooter.name} stands over it.`
+                : `Penalty awarded — the referee points to the spot.`,
+              shooter?.id,
+            );
+          } else {
+            contributions[gk.id].saves++;
+            add(t.m, "pen-miss", "❌", other(s), `Penalty saved! ${gk.name} guesses right.`, gk.id);
+          }
           continue;
         }
         scoreGoal(s, t.m);
@@ -424,41 +467,52 @@ export function simulateVersus(
     add(120, "info", "⏱️", "neutral", "End of extra time.");
   }
 
+  let needsInteractiveShootout = false;
   if (home_ === away_) {
-    add(120, "info", "🎯", "neutral", "It all comes down to penalties.");
-    // Keep the mode's chemistry source through penalties: in UCL mode the
-    // override supplies career-connection chemistry, never nationality.
-    const conv = (s: Side) =>
-      0.7 +
-      ((chemOverride ? teamScoreWithChem(squads[s], chemOverride[s]) : teamScore(squads[s])) -
-        120) /
-        800;
-    let h = 0;
-    let a = 0;
-    for (let i = 0; i < 5; i++) {
-      if (rnd() < conv("home")) h++;
-      if (rnd() < conv("away")) a++;
+    if (interactive) {
+      needsInteractiveShootout = true;
+      add(120, "info", "🎯", "neutral", "Still level — penalties decide it.");
+    } else {
+      add(120, "info", "🎯", "neutral", "It all comes down to penalties.");
+      const conv = (s: Side) =>
+        0.7 +
+        ((chemOverride ? teamScoreWithChem(squads[s], chemOverride[s]) : teamScore(squads[s])) -
+          120) /
+          800;
+      let h = 0;
+      let a = 0;
+      for (let i = 0; i < 5; i++) {
+        if (rnd() < conv("home")) h++;
+        if (rnd() < conv("away")) a++;
+      }
+      while (h === a) {
+        if (rnd() < conv("home")) h++;
+        if (rnd() < conv("away")) a++;
+      }
+      shootout = { home: h, away: a, winner: h > a ? "home" : "away" };
+      const hgk = squads.home.GK;
+      const agk = squads.away.GK;
+      if (hgk) contributions[hgk.id].saves += Math.max(0, 5 - a);
+      if (agk) contributions[agk.id].saves += Math.max(0, 5 - h);
     }
-    while (h === a) {
-      if (rnd() < conv("home")) h++;
-      if (rnd() < conv("away")) a++;
-    }
-    shootout = { home: h, away: a, winner: h > a ? "home" : "away" };
-    const hgk = squads.home.GK;
-    const agk = squads.away.GK;
-    if (hgk) contributions[hgk.id].saves += Math.max(0, 5 - a);
-    if (agk) contributions[agk.id].saves += Math.max(0, 5 - h);
   }
 
-  const winner: Side = shootout ? shootout.winner : home_ > away_ ? "home" : "away";
+  const decidedWinner: Side | null = shootout
+    ? shootout.winner
+    : home_ === away_
+      ? null
+      : home_ > away_
+        ? "home"
+        : "away";
+  const winner: Side = decidedWinner ?? "home";
 
   const score = (c: Contribution, p: Player) =>
     c.goals * 10 + c.assists * 6 + c.saves * 2.5 - c.yellow - (c.red ? 12 : 0) + p.ovr / 20;
   const motm =
     allPlayers.slice().sort((a, b) => {
-      const bonusA = Object.values(squads[winner]).some((p) => p?.id === a.id) ? 3 : 0;
-      const bonusB = Object.values(squads[winner]).some((p) => p?.id === b.id) ? 3 : 0;
-      return score(contributions[b.id], b) + bonusB - (score(contributions[a.id], a) + bonusA);
+      const bonus = (id: string) =>
+        decidedWinner && Object.values(squads[decidedWinner]).some((p) => p?.id === id) ? 3 : 0;
+      return score(contributions[b.id], b) + bonus(b.id) - (score(contributions[a.id], a) + bonus(a.id));
     })[0] ?? allPlayers[0];
 
   const toLines = (rec: Record<string, number[]>): ScorerLine[] =>
@@ -474,6 +528,7 @@ export function simulateVersus(
     awayXg: xg.away,
     extraTime,
     shootout,
+    ...(needsInteractiveShootout ? { needsInteractiveShootout: true as const } : {}),
     winner,
     contributions,
     homeScorers: toLines(goals.home),
@@ -509,7 +564,7 @@ export function fromPerspective(v: VersusResult, me: Side): MatchResult {
           won: v.shootout.winner === me,
         }
       : undefined,
-    won: v.winner === me,
+    won: v.needsInteractiveShootout ? false : v.winner === me,
     motm: v.motm,
     contributions: v.contributions,
     ourScorers: mine(v.homeScorers, v.awayScorers),

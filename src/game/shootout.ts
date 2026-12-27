@@ -3,10 +3,28 @@
  * (authoritative resolution) and tests. No ratings or randomness: a kick is a
  * GOAL when shot and save directions differ, SAVED when they match.
  */
+import type { SlotId, Squad } from "./engine";
+
 export type Dir = "L" | "C" | "R";
 export type ShootSide = "host" | "guest";
 export const DIRS: Dir[] = ["L", "C", "R"];
-export const TAKERS = 5;
+/** Regulation kicks per team (sudden death continues with full order cycling). */
+export const REGULATION_PER_TEAM = 5;
+export const ORDER_LEN = 11;
+
+const DEFAULT_SLOT_ORDER: SlotId[] = [
+  "ST",
+  "LW",
+  "RW",
+  "LCM",
+  "RCM",
+  "CDM",
+  "LB",
+  "LCB",
+  "RCB",
+  "RB",
+  "GK",
+];
 
 export interface Kick {
   index: number;
@@ -29,7 +47,21 @@ export const other = (s: ShootSide): ShootSide => (s === "host" ? "guest" : "hos
 export const isGoal = (shot: Dir, save: Dir) => shot !== save;
 export const kickerSide = (index: number, first: ShootSide): ShootSide =>
   index % 2 === 0 ? first : other(first);
-export const takerSlot = (index: number) => Math.floor(index / 2) % TAKERS;
+
+/** Slot in each team's locked penalty order (cycles after 11). */
+export const takerSlot = (index: number) => Math.floor(index / 2) % ORDER_LEN;
+
+export function defaultPenaltyOrder(squad: Squad): string[] {
+  const ids: string[] = [];
+  for (const slot of DEFAULT_SLOT_ORDER) {
+    const p = squad[slot];
+    if (p) ids.push(p.id);
+  }
+  for (const p of Object.values(squad)) {
+    if (p && !ids.includes(p.id)) ids.push(p.id);
+  }
+  return ids.slice(0, ORDER_LEN);
+}
 
 export function tally(kicks: Kick[]) {
   const t = { host: 0, guest: 0, hostTaken: 0, guestTaken: 0 };
@@ -47,22 +79,21 @@ export function tally(kicks: Kick[]) {
 
 export function winnerOf(kicks: Kick[]): ShootSide | null {
   const t = tally(kicks);
-  if (t.hostTaken <= TAKERS && t.guestTaken <= TAKERS) {
-    const leftH = TAKERS - t.hostTaken;
-    const leftG = TAKERS - t.guestTaken;
+  if (t.hostTaken <= REGULATION_PER_TEAM && t.guestTaken <= REGULATION_PER_TEAM) {
+    const leftH = REGULATION_PER_TEAM - t.hostTaken;
+    const leftG = REGULATION_PER_TEAM - t.guestTaken;
     if (t.host > t.guest + leftG) return "host";
     if (t.guest > t.host + leftH) return "guest";
     if (leftH > 0 || leftG > 0) return null;
   }
-  // Sudden death: decided only once both have taken the same number.
   if (t.hostTaken === t.guestTaken && t.host !== t.guest) return t.host > t.guest ? "host" : "guest";
   return null;
 }
 
 export function validTakers(ids: unknown, squadIds: string[]): string[] | null {
-  if (!Array.isArray(ids) || ids.length !== TAKERS) return null;
+  if (!Array.isArray(ids) || ids.length !== ORDER_LEN) return null;
   const set = new Set(ids);
-  if (set.size !== TAKERS || !ids.every((id) => typeof id === "string" && squadIds.includes(id)))
+  if (set.size !== ORDER_LEN || !ids.every((id) => typeof id === "string" && squadIds.includes(id)))
     return null;
   return ids as string[];
 }
@@ -88,15 +119,33 @@ export function submitChoice(
   const kicker = kickerSide(kickIndex, state.first);
   const shot = pending[kicker]!;
   const save = pending[other(kicker)]!;
+  const order = state.takers[kicker]!;
   const kick: Kick = {
     index: kickIndex,
     side: kicker,
-    taker: state.takers[kicker]![takerSlot(kickIndex)]!,
+    taker: order[takerSlot(kickIndex)]!,
     shot,
     save,
     goal: isGoal(shot, save),
   };
   return { ok: true, state: { ...state, kicks: [...state.kicks, kick], pending: {} }, resolved: kick };
+}
+
+export function resolvePendingKick(state: ShootoutState): Kick | null {
+  if (!state.pending.host || !state.pending.guest) return null;
+  const kickIndex = state.kicks.length;
+  const kicker = kickerSide(kickIndex, state.first);
+  const shot = state.pending[kicker]!;
+  const save = state.pending[other(kicker)]!;
+  const order = state.takers[kicker]!;
+  return {
+    index: kickIndex,
+    side: kicker,
+    taker: order[takerSlot(kickIndex)]!,
+    shot,
+    save,
+    goal: isGoal(shot, save),
+  };
 }
 
 /** What one manager may see. Never contains the opponent's pending choice. */

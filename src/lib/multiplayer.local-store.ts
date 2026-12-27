@@ -1,0 +1,1152 @@
+/**
+ * File-backed multiplayer store used when SUPABASE_SERVICE_ROLE_KEY is absent.
+ * Lets local / LAN play work without Lovable Cloud secrets.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { SlotId, Squad } from "@/game/engine";
+import {
+  isGoal,
+  resolvePendingKick,
+  submitChoice,
+  validTakers,
+  viewFor,
+  winnerOf,
+  type Dir,
+  type Kick,
+  type ShootoutState,
+} from "@/game/shootout";
+import { PLAYER_BY_ID, seedFrom, simulateVersus } from "@/game/versus";
+import { UCL_PLAYER_BY_ID, uclStrengthOf } from "@/game/ucl/adapter";
+import {
+  createAuctionState,
+  ensureProgress,
+  placeBid,
+  placeWonPlayer,
+  resolveLotTimer,
+  skipLot,
+  takeCurrentLotOnSlot,
+  AUCTION_PLAYER_BY_ID,
+  normalizeAuctionState,
+  type AuctionSide,
+  type AuctionState,
+} from "@/game/auction";
+
+export type LocalPlayer = {
+  id: string;
+  device_id: string;
+  permanent_name: string;
+  permanent_name_key: string;
+  wins: number;
+  losses: number;
+  draws: number;
+  games: number;
+  current_streak: number;
+  best_streak: number;
+  fav_player_name: string | null;
+  fav_player_nation: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type LocalRoom = {
+  id: string;
+  code: string;
+  host_device: string;
+  host_name: string;
+  guest_device: string | null;
+  guest_name: string | null;
+  seat2_device: string | null;
+  seat2_name: string | null;
+  seat3_device: string | null;
+  seat3_name: string | null;
+  auction_player_count: 2 | 3 | 4;
+  status: string;
+  team_ids: string[];
+  started_at: string | null;
+  mode: "classic" | "ucl" | "auction";
+  generation: number;
+  rematch_requests: number;
+  rematch_request_id: string | null;
+  rematch_requested_at: string | null;
+  host_seen_at: string | null;
+  guest_seen_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type LocalAuction = {
+  room_id: string;
+  generation: number;
+  state: AuctionState;
+  updated_at: string;
+};
+
+export type LocalPick = {
+  id: string;
+  room_id: string;
+  round: number;
+  device_id: string;
+  player_id: string;
+  slot: string;
+  created_at: string;
+};
+
+export type LocalMatch = {
+  id: string;
+  room_id: string;
+  generation: number;
+  host_player: string;
+  guest_player: string;
+  host_name: string;
+  guest_name: string;
+  host_score: number;
+  guest_score: number;
+  winner_player: string | null;
+  motm_name: string | null;
+  motm_nation: string | null;
+  created_at: string;
+};
+
+export type LocalShootout = {
+  room_id: string;
+  generation: number;
+  winner: "host" | "guest" | null;
+  first_side: "host" | "guest";
+  host_takers: string[] | null;
+  guest_takers: string[] | null;
+  kicks: unknown[];
+  kick_count: number;
+};
+
+export type LocalShootoutChoice = {
+  room_id: string;
+  generation: number;
+  kick_index: number;
+  side: "host" | "guest";
+  direction: "L" | "C" | "R";
+};
+
+export type LocalLivePenalty = {
+  room_id: string;
+  generation: number;
+  event_index: number;
+  minute: number;
+  attack_side: "host" | "guest";
+  taker_id: string | null;
+  outcome: "goal" | "save" | null;
+  resolved_at: string | null;
+};
+
+export type LocalLivePenaltyChoice = {
+  room_id: string;
+  generation: number;
+  event_index: number;
+  side: "host" | "guest";
+  direction: Dir;
+  taker_id: string | null;
+};
+
+type Store = {
+  players: LocalPlayer[];
+  rooms: LocalRoom[];
+  picks: LocalPick[];
+  matches: LocalMatch[];
+  shootouts: LocalShootout[];
+  shootoutChoices: LocalShootoutChoice[];
+  livePenalties: LocalLivePenalty[];
+  livePenaltyChoices: LocalLivePenaltyChoice[];
+  auctions: LocalAuction[];
+};
+
+const empty = (): Store => ({
+  players: [],
+  rooms: [],
+  picks: [],
+  matches: [],
+  shootouts: [],
+  shootoutChoices: [],
+  livePenalties: [],
+  livePenaltyChoices: [],
+  auctions: [],
+});
+
+function storePath() {
+  return join(process.cwd(), ".data", "local-multiplayer.json");
+}
+
+function load(): Store {
+  const path = storePath();
+  if (!existsSync(path)) return empty();
+  try {
+    const store = { ...empty(), ...(JSON.parse(readFileSync(path, "utf8")) as Store) };
+    for (const room of store.rooms) {
+      room.seat2_device ??= null;
+      room.seat2_name ??= null;
+      room.seat3_device ??= null;
+      room.seat3_name ??= null;
+      room.auction_player_count ??= 2;
+    }
+    return store;
+  } catch {
+    return empty();
+  }
+}
+
+function save(store: Store) {
+  const path = storePath();
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(store, null, 2), "utf8");
+}
+
+function now() {
+  return new Date().toISOString();
+}
+
+function uuid() {
+  return crypto.randomUUID();
+}
+
+export function useLocalMultiplayer() {
+  return !process.env.SUPABASE_SERVICE_ROLE_KEY;
+}
+
+export function localRegisterPlayer(device: string, name: string) {
+  const store = load();
+  const existing = store.players.find((p) => p.device_id === device);
+  if (existing) return { status: "ok" as const, player: existing };
+
+  const trimmed = name.trim();
+  if (!/^[A-Za-z0-9 _-]{2,16}$/.test(trimmed)) {
+    return { status: "error" as const, message: "Use 2–16 letters, numbers, spaces, - or _." };
+  }
+  const key = trimmed.toLowerCase();
+  if (store.players.some((p) => p.permanent_name_key === key)) {
+    return {
+      status: "taken" as const,
+      message: "That name is already taken. Please choose another.",
+    };
+  }
+
+  const player: LocalPlayer = {
+    id: uuid(),
+    device_id: device,
+    permanent_name: trimmed,
+    permanent_name_key: key,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    games: 0,
+    current_streak: 0,
+    best_streak: 0,
+    fav_player_name: null,
+    fav_player_nation: null,
+    created_at: now(),
+    updated_at: now(),
+  };
+  store.players.push(player);
+  save(store);
+  return { status: "ok" as const, player };
+}
+
+export function localGetPlayerByDevice(device: string) {
+  return load().players.find((p) => p.device_id === device) ?? null;
+}
+
+export function localCreateRoom(
+  device: string,
+  name: string,
+  code: string,
+  mode: "classic" | "ucl" | "auction",
+  auctionPlayerCount: 2 | 3 | 4 = 2,
+) {
+  const store = load();
+  const vCode = code.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(vCode)) {
+    return { status: "error" as const, message: "Unable to create room. Please try again." };
+  }
+  if (store.rooms.some((r) => r.code === vCode && r.status !== "closed")) {
+    return { status: "taken" as const, message: "Unable to create room. Please try again." };
+  }
+  const room: LocalRoom = {
+    id: uuid(),
+    code: vCode,
+    host_device: device,
+    host_name: name.trim().slice(0, 16),
+    guest_device: null,
+    guest_name: null,
+    seat2_device: null,
+    seat2_name: null,
+    seat3_device: null,
+    seat3_name: null,
+    auction_player_count:
+      mode === "auction" && (auctionPlayerCount === 3 || auctionPlayerCount === 4)
+        ? auctionPlayerCount
+        : 2,
+    status: "lobby",
+    team_ids: [],
+    started_at: null,
+    mode: mode === "ucl" ? "ucl" : mode === "auction" ? "auction" : "classic",
+    generation: 0,
+    rematch_requests: 0,
+    rematch_request_id: null,
+    rematch_requested_at: null,
+    host_seen_at: now(),
+    guest_seen_at: null,
+    created_at: now(),
+    updated_at: now(),
+  };
+  store.rooms.push(room);
+  save(store);
+  return { status: "ok" as const, room };
+}
+
+export function localJoinRoom(code: string, device: string, name: string) {
+  const store = load();
+  const vCode = code.trim().toUpperCase();
+  const room = store.rooms.find((r) => r.code === vCode && r.status !== "closed");
+  if (!room) return { status: "error" as const, message: "No room found with that code." };
+  if (
+    room.host_device === device ||
+    room.guest_device === device ||
+    room.seat2_device === device ||
+    room.seat3_device === device
+  ) {
+    return { status: "ok" as const, room };
+  }
+  const cap = room.mode === "auction" ? room.auction_player_count ?? 2 : 2;
+  const vName = name.trim().slice(0, 16);
+  if (!room.guest_device) {
+    room.guest_device = device;
+    room.guest_name = vName;
+    room.guest_seen_at = now();
+  } else if (cap >= 3 && !room.seat2_device) {
+    room.seat2_device = device;
+    room.seat2_name = vName;
+  } else if (cap >= 4 && !room.seat3_device) {
+    room.seat3_device = device;
+    room.seat3_name = vName;
+  } else {
+    return { status: "error" as const, message: "That room is already full." };
+  }
+  room.updated_at = now();
+  save(store);
+  return { status: "ok" as const, room };
+}
+
+export function localStartDraft(roomId: string, device: string, teamIds: string[]) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room || room.host_device !== device) {
+    return { status: "error" as const, message: "Only the host can start the draft." };
+  }
+  if (room.status === "drafting") return { status: "ok" as const, room };
+  if (room.status !== "lobby" || !room.guest_device || teamIds.length !== 11) {
+    return { status: "error" as const, message: "Draft unavailable." };
+  }
+  room.status = "drafting";
+  room.team_ids = teamIds;
+  room.started_at = now();
+  room.updated_at = now();
+  save(store);
+  return { status: "ok" as const, room };
+}
+
+export function localRoomSnapshot(roomId: string, device: string) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (
+    !room ||
+    (room.host_device !== device &&
+      room.guest_device !== device &&
+      room.seat2_device !== device &&
+      room.seat3_device !== device)
+  ) {
+    return null;
+  }
+  if (room.host_device === device) room.host_seen_at = now();
+  else room.guest_seen_at = now();
+  room.updated_at = now();
+  save(store);
+  const picks = store.picks
+    .filter((p) => p.room_id === roomId)
+    .sort((a, b) => a.round - b.round);
+  return { room, picks };
+}
+
+export function localPickGeneration(input: {
+  room: string;
+  generation: number;
+  round: number;
+  device: string;
+  playerId: string;
+  slot: string;
+  shared: boolean;
+}) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === input.room);
+  if (
+    !room ||
+    room.generation !== input.generation ||
+    room.status !== "drafting" ||
+    (room.host_device !== input.device && room.guest_device !== input.device)
+  ) {
+    return { status: "error" as const, message: "Stale draft." };
+  }
+
+  const mine = store.picks.filter((p) => p.room_id === input.room && p.device_id === input.device);
+  const existing = mine.find((p) => p.round === input.round);
+  if (existing) {
+    return { status: "ok" as const, player_id: existing.player_id, slot: existing.slot };
+  }
+  if (input.round !== mine.length) {
+    return { status: "error" as const, message: "Invalid draft progression." };
+  }
+  if (mine.some((p) => p.slot === input.slot || p.player_id === input.playerId)) {
+    return { status: "error" as const, message: "Invalid draft progression." };
+  }
+  if (
+    !input.shared &&
+    store.picks.some(
+      (p) => p.room_id === input.room && p.round === input.round && p.player_id === input.playerId,
+    )
+  ) {
+    return { status: "taken" as const, message: "Your opponent got there first." };
+  }
+
+  store.picks.push({
+    id: uuid(),
+    room_id: input.room,
+    round: input.round,
+    device_id: input.device,
+    player_id: input.playerId,
+    slot: input.slot,
+    created_at: now(),
+  });
+  save(store);
+  return { status: "ok" as const, player_id: input.playerId, slot: input.slot };
+}
+
+export function localRecordGeneration(input: {
+  room: string;
+  generation: number;
+  hostDevice: string;
+  guestDevice: string;
+  hostName: string;
+  guestName: string;
+  hostScore: number;
+  guestScore: number;
+  winner: "host" | "guest" | "draw";
+  hostStarName?: string;
+  hostStarNation?: string;
+  guestStarName?: string;
+  guestStarNation?: string;
+}) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === input.room);
+  if (
+    !room ||
+    room.host_device !== input.hostDevice ||
+    room.guest_device !== input.guestDevice ||
+    room.generation !== input.generation
+  ) {
+    return { status: "error" as const, message: "Invalid or stale match." };
+  }
+  if (store.matches.some((m) => m.room_id === input.room && m.generation === input.generation)) {
+    return { status: "ok" as const, recorded: false };
+  }
+
+  const shootout = store.shootouts.find(
+    (s) => s.room_id === input.room && s.generation === input.generation,
+  );
+  if (shootout && !shootout.winner) {
+    return { status: "error" as const, message: "Shootout still in progress." };
+  }
+  const winner = shootout?.winner ?? input.winner;
+
+  const host = store.players.find((p) => p.device_id === input.hostDevice);
+  const guest = store.players.find((p) => p.device_id === input.guestDevice);
+  if (!host || !guest) {
+    return { status: "error" as const, message: "Missing player identity." };
+  }
+
+  const winnerId = winner === "host" ? host.id : winner === "guest" ? guest.id : null;
+  store.matches.push({
+    id: uuid(),
+    room_id: input.room,
+    generation: input.generation,
+    host_player: host.id,
+    guest_player: guest.id,
+    host_name: input.hostName.slice(0, 16),
+    guest_name: input.guestName.slice(0, 16),
+    host_score: input.hostScore,
+    guest_score: input.guestScore,
+    winner_player: winnerId,
+    motm_name: input.hostStarName?.slice(0, 80) ?? null,
+    motm_nation: input.hostStarNation?.slice(0, 60) ?? null,
+    created_at: now(),
+  });
+
+  for (const p of [host, guest]) {
+    p.games += 1;
+    if (winnerId === p.id) {
+      p.wins += 1;
+      p.current_streak += 1;
+      p.best_streak = Math.max(p.best_streak, p.current_streak);
+    } else if (winnerId) {
+      p.losses += 1;
+      p.current_streak = 0;
+    } else {
+      p.draws += 1;
+    }
+    p.updated_at = now();
+  }
+
+  room.status = "completed";
+  room.updated_at = now();
+  save(store);
+  return { status: "ok" as const, recorded: true };
+}
+
+export function localRematch(input: {
+  room: string;
+  device: string;
+  generation: number;
+  action: "request" | "accept" | "decline" | "leave";
+  request: string;
+  teams: string[];
+}) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === input.room);
+  if (
+    !room ||
+    (room.host_device !== input.device && room.guest_device !== input.device) ||
+    room.generation !== input.generation
+  ) {
+    return { status: "error" as const, message: "Stale request." };
+  }
+
+  if (input.action === "leave") {
+    room.status = "closed";
+    room.rematch_request_id = null;
+    room.rematch_requested_at = null;
+    room.updated_at = now();
+    save(store);
+    return { status: "ok" as const, room };
+  }
+
+  if (room.status !== "completed" || !room.guest_device) {
+    return { status: "error" as const, message: "Match is not complete." };
+  }
+
+  if (input.action === "request") {
+    if (room.host_device !== input.device) {
+      return { status: "error" as const, message: "Only host may request." };
+    }
+    if (room.rematch_requests >= 3) {
+      return { status: "error" as const, message: "Three requests used." };
+    }
+    room.rematch_requests += 1;
+    room.rematch_request_id = input.request;
+    room.rematch_requested_at = now();
+    room.updated_at = now();
+    save(store);
+    return { status: "ok" as const, room };
+  }
+
+  if (input.action === "decline") {
+    room.rematch_request_id = null;
+    room.rematch_requested_at = null;
+    room.updated_at = now();
+    save(store);
+    return { status: "ok" as const, room };
+  }
+
+  if (room.mode === "auction") {
+    store.picks = store.picks.filter((p) => p.room_id !== room.id);
+    store.auctions = store.auctions.filter((a) => a.room_id !== room.id);
+    room.generation += 1;
+    room.status = "auctioning";
+    room.team_ids = [];
+    room.started_at = now();
+    room.rematch_request_id = null;
+    room.rematch_requested_at = null;
+    room.updated_at = now();
+    const seed = seedFrom(`${room.id}:${room.generation}`);
+    store.auctions.push({
+      room_id: room.id,
+      generation: room.generation,
+      state: createAuctionState(seed),
+      updated_at: now(),
+    });
+    save(store);
+    return { status: "ok" as const, room };
+  }
+
+  if (input.teams.length !== 11) {
+    return { status: "error" as const, message: "Invalid draft." };
+  }
+  store.picks = store.picks.filter((p) => p.room_id !== room.id);
+  room.generation += 1;
+  room.status = "drafting";
+  room.team_ids = input.teams;
+  room.started_at = now();
+  room.rematch_requests = 0;
+  room.rematch_request_id = null;
+  room.rematch_requested_at = null;
+  room.updated_at = now();
+  save(store);
+  return { status: "ok" as const, room };
+}
+
+export function localGetRoom(roomId: string) {
+  return load().rooms.find((r) => r.id === roomId) ?? null;
+}
+
+export function localGetPicks(roomId: string) {
+  return load().picks.filter((p) => p.room_id === roomId);
+}
+
+export function localGetShootout(roomId: string, generation: number) {
+  return (
+    load().shootouts.find((s) => s.room_id === roomId && s.generation === generation) ?? null
+  );
+}
+
+function localSquads(roomId: string) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room) return null;
+  const squad = (dev: string | null) => {
+    const s: Squad = {};
+    for (const p of store.picks.filter((x) => x.room_id === roomId && x.device_id === dev)) {
+      const auction = AUCTION_PLAYER_BY_ID[p.player_id];
+      const player =
+        PLAYER_BY_ID[p.player_id] ??
+        UCL_PLAYER_BY_ID[p.player_id] ??
+        (auction
+          ? {
+              id: auction.id,
+              name: auction.name,
+              nation: auction.nation,
+              positions: auction.positions,
+              ovr: auction.ovr,
+              club: auction.club,
+              season: auction.season,
+            }
+          : undefined);
+      if (player) s[p.slot as SlotId] = player;
+    }
+    return s;
+  };
+  const squads = { host: squad(room.host_device), guest: squad(room.guest_device) };
+  return { room, squads };
+}
+
+function localOppOnline(room: LocalRoom, side: "host" | "guest") {
+  const seen = side === "host" ? room.guest_seen_at : room.host_seen_at;
+  return Boolean(seen && Date.now() - new Date(seen).getTime() < 45_000);
+}
+
+function localShootoutState(store: Store, row: LocalShootout) {
+  const pending: ShootoutState["pending"] = {};
+  for (const c of store.shootoutChoices) {
+    if (
+      c.room_id !== row.room_id ||
+      c.generation !== row.generation ||
+      c.kick_index !== row.kick_count
+    )
+      continue;
+    pending[c.side] = c.direction;
+  }
+  const state: ShootoutState = {
+    first: row.first_side,
+    takers: { host: row.host_takers, guest: row.guest_takers },
+    kicks: row.kicks as Kick[],
+    pending,
+  };
+  return { state };
+}
+
+export function localShootoutSnapshot(roomId: string, device: string, generation: number) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room || (room.host_device !== device && room.guest_device !== device) || room.generation !== generation)
+    throw new Error("Not in this room.");
+  const side: "host" | "guest" = room.host_device === device ? "host" : "guest";
+  if (room.host_device === device) room.host_seen_at = now();
+  else room.guest_seen_at = now();
+  room.updated_at = now();
+  save(store);
+
+  let row = store.shootouts.find((s) => s.room_id === roomId && s.generation === generation);
+  if (!row) {
+    const ctx = localSquads(roomId);
+    if (!ctx) throw new Error("Not in this room.");
+    const chems =
+      room.mode === "ucl"
+        ? { home: uclStrengthOf(ctx.squads.host).chem, away: uclStrengthOf(ctx.squads.guest).chem }
+        : null;
+    const v = simulateVersus(
+      ctx.squads.host,
+      ctx.squads.guest,
+      seedFrom(`${roomId}:${generation}`),
+      chems,
+      { interactivePenalties: true },
+    );
+    if (!v.needsInteractiveShootout) throw new Error("No shootout for this match.");
+    const first = seedFrom(`${roomId}:${generation}:shootout-first`) % 2 === 0 ? "host" : "guest";
+    row = {
+      room_id: roomId,
+      generation,
+      winner: null,
+      first_side: first,
+      host_takers: null,
+      guest_takers: null,
+      kicks: [],
+      kick_count: 0,
+    };
+    store.shootouts.push(row);
+    save(store);
+  }
+  const { state } = localShootoutState(load(), row);
+  return { status: "ok" as const, view: viewFor(state, side), oppOnline: localOppOnline(room, side) };
+}
+
+export function localShootoutSetTakers(
+  roomId: string,
+  device: string,
+  generation: number,
+  takers: string[],
+) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room || room.generation !== generation) throw new Error("Stale match.");
+  const side: "host" | "guest" = room.host_device === device ? "host" : "guest";
+  const ctx = localSquads(roomId);
+  if (!ctx) throw new Error("Not in this room.");
+  const squadIds = Object.values(ctx.squads[side]).map((p) => p!.id);
+  const order = validTakers(takers, squadIds);
+  if (!order) throw new Error("Pick eleven different players from your XI.");
+  const row = store.shootouts.find((s) => s.room_id === roomId && s.generation === generation);
+  if (!row) throw new Error("No shootout.");
+  if (side === "host" && row.host_takers) throw new Error("Order locked.");
+  if (side === "guest" && row.guest_takers) throw new Error("Order locked.");
+  if (side === "host") row.host_takers = order;
+  else row.guest_takers = order;
+  save(store);
+  const { state } = localShootoutState(store, row);
+  return { status: "ok" as const, view: viewFor(state, side), oppOnline: localOppOnline(room, side) };
+}
+
+export function localShootoutChoose(
+  roomId: string,
+  device: string,
+  generation: number,
+  kick: number,
+  dir: "L" | "C" | "R",
+) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room || room.generation !== generation) throw new Error("Stale match.");
+  const side: "host" | "guest" = room.host_device === device ? "host" : "guest";
+  const row = store.shootouts.find((s) => s.room_id === roomId && s.generation === generation);
+  if (!row) throw new Error("No shootout.");
+  const { state } = localShootoutState(store, row);
+  const result = submitChoice(state, side, dir, kick);
+  if (!result.ok) {
+    const { state: st } = localShootoutState(store, row);
+    return { status: "ok" as const, view: viewFor(st, side), oppOnline: localOppOnline(room, side), rejected: result.error };
+  }
+  const dup = store.shootoutChoices.some(
+    (c) =>
+      c.room_id === roomId &&
+      c.generation === generation &&
+      c.kick_index === kick &&
+      c.side === side,
+  );
+  if (dup) {
+    const { state: st } = localShootoutState(store, row);
+    return {
+      status: "ok" as const,
+      view: viewFor(st, side),
+      oppOnline: localOppOnline(room, side),
+      rejected: "Already locked in.",
+    };
+  }
+  store.shootoutChoices.push({ room_id: roomId, generation, kick_index: kick, side, direction: dir });
+  const pendingState = result.state;
+  const resolved = resolvePendingKick(pendingState);
+  if (resolved) {
+    row.kicks = [...(row.kicks as object[]), resolved];
+    row.kick_count = row.kicks.length;
+    row.winner = winnerOf(row.kicks as Kick[]);
+  }
+  save(store);
+  const { state: finalState } = localShootoutState(load(), row);
+  return { status: "ok" as const, view: viewFor(finalState, side), oppOnline: localOppOnline(room, side) };
+}
+
+function livePenaltyResponse(store: Store, room: LocalRoom, side: "host" | "guest", row: LocalLivePenalty) {
+  const attack = row.attack_side;
+  const defend: "host" | "guest" = attack === "host" ? "guest" : "host";
+  const pending: Partial<Record<"host" | "guest", Dir>> = {};
+  let takerId = row.taker_id;
+  for (const c of store.livePenaltyChoices) {
+    if (
+      c.room_id !== row.room_id ||
+      c.generation !== row.generation ||
+      c.event_index !== row.event_index
+    )
+      continue;
+    pending[c.side] = c.direction;
+    if (c.taker_id) takerId = c.taker_id;
+  }
+  const resolved = row.outcome;
+  return {
+    status: "ok" as const,
+    attack,
+    defend,
+    takerId,
+    myChoice: pending[side] ?? null,
+    oppLocked: Boolean(pending[side === attack ? defend : attack]),
+    resolved,
+    shot: resolved ? (pending[attack] ?? null) : null,
+    save: resolved ? (pending[defend] ?? null) : null,
+    oppOnline: localOppOnline(room, side),
+  };
+}
+
+export function localLivePenaltyEnsure(input: {
+  room: string;
+  device: string;
+  generation: number;
+  eventIndex: number;
+  minute: number;
+  attackSide: "host" | "guest";
+  suggestedTaker?: string;
+}) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === input.room);
+  if (!room || room.generation !== input.generation) throw new Error("Stale match.");
+  let row = store.livePenalties.find(
+    (p) =>
+      p.room_id === input.room &&
+      p.generation === input.generation &&
+      p.event_index === input.eventIndex,
+  );
+  if (!row) {
+    row = {
+      room_id: input.room,
+      generation: input.generation,
+      event_index: input.eventIndex,
+      minute: input.minute,
+      attack_side: input.attackSide,
+      taker_id: input.suggestedTaker ?? null,
+      outcome: null,
+      resolved_at: null,
+    };
+    store.livePenalties.push(row);
+    save(store);
+  }
+  const side: "host" | "guest" = room.host_device === input.device ? "host" : "guest";
+  return livePenaltyResponse(store, room, side, row);
+}
+
+export function localLivePenaltyView(
+  roomId: string,
+  device: string,
+  generation: number,
+  eventIndex: number,
+) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room) throw new Error("Not in this room.");
+  const row = store.livePenalties.find(
+    (p) => p.room_id === roomId && p.generation === generation && p.event_index === eventIndex,
+  );
+  if (!row) return { status: "none" as const };
+  const side: "host" | "guest" = room.host_device === device ? "host" : "guest";
+  return livePenaltyResponse(store, room, side, row);
+}
+
+export function localLivePenaltyChoose(input: {
+  room: string;
+  device: string;
+  generation: number;
+  eventIndex: number;
+  dir: Dir;
+  takerId?: string;
+}) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === input.room);
+  if (!room || room.generation !== input.generation) throw new Error("Stale match.");
+  const row = store.livePenalties.find(
+    (p) =>
+      p.room_id === input.room &&
+      p.generation === input.generation &&
+      p.event_index === input.eventIndex,
+  );
+  if (!row || row.resolved_at) throw new Error("Penalty closed.");
+  const side: "host" | "guest" = room.host_device === input.device ? "host" : "guest";
+  const attack = row.attack_side;
+  if (side === attack && input.takerId) row.taker_id = input.takerId;
+  const dup = store.livePenaltyChoices.some(
+    (c) =>
+      c.room_id === input.room &&
+      c.generation === input.generation &&
+      c.event_index === input.eventIndex &&
+      c.side === side,
+  );
+  if (dup) {
+    return {
+      ...livePenaltyResponse(store, room, side, row),
+      rejected: "Already locked in.",
+    };
+  }
+  store.livePenaltyChoices.push({
+    room_id: input.room,
+    generation: input.generation,
+    event_index: input.eventIndex,
+    side,
+    direction: input.dir,
+    taker_id: side === attack ? (input.takerId ?? null) : null,
+  });
+  const defend: "host" | "guest" = attack === "host" ? "guest" : "host";
+  const shot = store.livePenaltyChoices.find(
+    (c) =>
+      c.room_id === input.room &&
+      c.generation === input.generation &&
+      c.event_index === input.eventIndex &&
+      c.side === attack,
+  )?.direction;
+  const saveDir = store.livePenaltyChoices.find(
+    (c) =>
+      c.room_id === input.room &&
+      c.generation === input.generation &&
+      c.event_index === input.eventIndex &&
+      c.side === defend,
+  )?.direction;
+  if (shot && saveDir) {
+    row.outcome = isGoal(shot, saveDir) ? "goal" : "save";
+    row.resolved_at = now();
+  }
+  save(store);
+  return livePenaltyResponse(load(), room, side, row);
+}
+
+/* ---------- Auction XI ---------- */
+
+function materializeAuctionPicks(store: Store, room: LocalRoom, state: AuctionState) {
+  store.picks = store.picks.filter((p) => p.room_id !== room.id);
+  const write = (device: string | null, squad: Squad) => {
+    if (!device) return;
+    let round = 0;
+    for (const slot of Object.keys(squad) as SlotId[]) {
+      const player = squad[slot];
+      if (!player) continue;
+      store.picks.push({
+        id: uuid(),
+        room_id: room.id,
+        round,
+        device_id: device,
+        player_id: player.id,
+        slot,
+        created_at: now(),
+      });
+      round += 1;
+    }
+  };
+  write(room.host_device, state.squads.host);
+  write(room.guest_device, state.squads.guest);
+  write(room.seat2_device, state.squads.seat2);
+  write(room.seat3_device, state.squads.seat3);
+}
+
+function auctionSideForDevice(room: LocalRoom, device: string): AuctionSide {
+  if (room.host_device === device) return "host";
+  if (room.guest_device === device) return "guest";
+  if (room.seat2_device === device) return "seat2";
+  if (room.seat3_device === device) return "seat3";
+  throw new Error("Not in this auction.");
+}
+
+function auctionLobbyCount(room: LocalRoom): number {
+  let n = 1;
+  if (room.guest_device) n += 1;
+  if (room.seat2_device) n += 1;
+  if (room.seat3_device) n += 1;
+  return n;
+}
+
+function auctionContext(roomId: string, device: string, generation: number) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (
+    !room ||
+    room.mode !== "auction" ||
+    room.generation !== generation ||
+    (room.host_device !== device &&
+      room.guest_device !== device &&
+      room.seat2_device !== device &&
+      room.seat3_device !== device)
+  ) {
+    throw new Error("Not in this auction.");
+  }
+  const side = auctionSideForDevice(room, device);
+  let row = store.auctions.find((a) => a.room_id === roomId && a.generation === generation);
+  if (!row && room.status === "auctioning") {
+    const seed = seedFrom(`${room.id}:${room.generation}`);
+    const pc = room.auction_player_count ?? 2;
+    row = {
+      room_id: room.id,
+      generation: room.generation,
+      state: createAuctionState(seed, undefined, pc),
+      updated_at: now(),
+    };
+    store.auctions.push(row);
+    save(store);
+  }
+  if (!row) throw new Error("Auction not started.");
+  return { store, room, side, row };
+}
+
+function tickAuction(state: AuctionState): AuctionState {
+  return ensureProgress(resolveLotTimer(normalizeAuctionState(state)));
+}
+
+function saveAuction(
+  store: Store,
+  room: LocalRoom,
+  row: LocalAuction,
+  state: AuctionState,
+) {
+  let next = tickAuction(state);
+  row.state = next;
+  row.updated_at = now();
+  if (next.phase === "complete") {
+    materializeAuctionPicks(store, room, next);
+    room.status = "drafting";
+    room.team_ids = SLOTS_PLACEHOLDER;
+    room.updated_at = now();
+  }
+  if (room.host_device) room.host_seen_at = room.host_seen_at;
+  save(store);
+  return next;
+}
+
+const SLOTS_PLACEHOLDER = Array.from({ length: 11 }, (_, i) => `auction:slot:${i}`);
+
+export function localStartAuction(roomId: string, device: string) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room || room.host_device !== device) {
+    return { status: "error" as const, message: "Only the host can start the auction." };
+  }
+  if (room.mode !== "auction") {
+    return { status: "error" as const, message: "This room is not Auction XI." };
+  }
+  if (room.status === "auctioning" || room.status === "drafting") {
+    return { status: "ok" as const, room };
+  }
+  const need = room.auction_player_count ?? 2;
+  if (room.status !== "lobby" || auctionLobbyCount(room) < need) {
+    return { status: "error" as const, message: "Waiting for all players to join." };
+  }
+  store.auctions = store.auctions.filter((a) => a.room_id !== room.id);
+  store.picks = store.picks.filter((p) => p.room_id !== room.id);
+  room.status = "auctioning";
+  room.team_ids = [];
+  room.started_at = now();
+  room.updated_at = now();
+  const seed = seedFrom(`${room.id}:${room.generation}`);
+  const pc = room.auction_player_count ?? 2;
+  store.auctions.push({
+    room_id: room.id,
+    generation: room.generation,
+    state: createAuctionState(seed, undefined, pc),
+    updated_at: now(),
+  });
+  save(store);
+  return { status: "ok" as const, room };
+}
+
+export function localAuctionSnapshot(roomId: string, device: string, generation: number) {
+  const { store, room, side, row } = auctionContext(roomId, device, generation);
+  if (room.host_device === device) room.host_seen_at = now();
+  else room.guest_seen_at = now();
+  const state = tickAuction(row.state);
+  if (state !== row.state || state.phase === "complete") {
+    saveAuction(store, room, row, state);
+  } else {
+    room.updated_at = now();
+    save(store);
+  }
+  const fresh = load();
+  const auction = fresh.auctions.find(
+    (a) => a.room_id === roomId && a.generation === generation,
+  )!;
+  const roomOut = fresh.rooms.find((r) => r.id === roomId)!;
+  return {
+    status: "ok" as const,
+    room: roomOut,
+    state: auction.state,
+    side,
+    lot: auction.state.pile[0] ? AUCTION_PLAYER_BY_ID[auction.state.pile[0]] ?? null : null,
+  };
+}
+
+export function localAuctionBid(
+  roomId: string,
+  device: string,
+  generation: number,
+  amount: number,
+) {
+  const { store, room, side, row } = auctionContext(roomId, device, generation);
+  let state = tickAuction(row.state);
+  const result = placeBid(state, side, amount);
+  if (!result.ok) return { status: "error" as const, message: result.error, state };
+  state = result.state;
+  saveAuction(store, room, row, state);
+  return { status: "ok" as const, state: load().auctions.find((a) => a.room_id === roomId)!.state, side };
+}
+
+export function localAuctionSkip(roomId: string, device: string, generation: number) {
+  const { store, room, side, row } = auctionContext(roomId, device, generation);
+  let state = tickAuction(row.state);
+  const result = skipLot(state, side);
+  if (!result.ok) return { status: "error" as const, message: result.error, state };
+  state = result.state;
+  saveAuction(store, room, row, state);
+  return { status: "ok" as const, state: load().auctions.find((a) => a.room_id === roomId)!.state, side };
+}
+
+export function localAuctionPlace(
+  roomId: string,
+  device: string,
+  generation: number,
+  slot: SlotId,
+) {
+  const { store, room, side, row } = auctionContext(roomId, device, generation);
+  let state = tickAuction(row.state);
+  const result = placeWonPlayer(state, side, slot);
+  if (!result.ok) return { status: "error" as const, message: result.error, state };
+  state = result.state;
+  saveAuction(store, room, row, state);
+  return { status: "ok" as const, state: load().auctions.find((a) => a.room_id === roomId)!.state, side };
+}
+
+export function localAuctionTakeLot(
+  roomId: string,
+  device: string,
+  generation: number,
+  slot: SlotId,
+) {
+  const { store, room, side, row } = auctionContext(roomId, device, generation);
+  let state = tickAuction(row.state);
+  const result = takeCurrentLotOnSlot(state, side, slot);
+  if (!result.ok) return { status: "error" as const, message: result.error, state };
+  state = result.state;
+  saveAuction(store, room, row, state);
+  return { status: "ok" as const, state: load().auctions.find((a) => a.room_id === roomId)!.state, side };
+}

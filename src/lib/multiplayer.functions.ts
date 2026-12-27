@@ -2,7 +2,23 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { generateDraft } from "@/game/engine";
 import { generateUclDraft } from "@/game/ucl/adapter";
+import { createAuctionState } from "@/game/auction";
+import { seedFrom } from "@/game/versus";
 import type { Tables } from "@/integrations/supabase/types";
+import {
+  localCreateRoom,
+  localGetPlayerByDevice,
+  localGetRoom,
+  localGetShootout,
+  localJoinRoom,
+  localPickGeneration,
+  localRecordGeneration,
+  localRegisterPlayer,
+  localRematch,
+  localRoomSnapshot,
+  localStartDraft,
+  useLocalMultiplayer,
+} from "@/lib/multiplayer.local-store";
 
 const deviceId = z.string().uuid();
 const roomId = z.string().uuid();
@@ -34,11 +50,21 @@ export const createRoomServer = createServerFn({ method: "POST" })
         device: deviceId,
         name: displayName,
         code: roomCode,
-        mode: z.enum(["classic", "ucl"]).default("classic"),
+        mode: z.enum(["classic", "ucl", "auction"]).default("classic"),
+        auctionPlayerCount: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(2),
       })
       .parse(data),
   )
   .handler(async ({ data }) => {
+    if (useLocalMultiplayer()) {
+      return localCreateRoom(
+        data.device,
+        data.name,
+        data.code,
+        data.mode,
+        data.mode === "auction" ? data.auctionPlayerCount : 2,
+      );
+    }
     const client = await admin();
     const { data: result, error } = await client.rpc("mp_create_room", {
       _device: data.device,
@@ -55,6 +81,9 @@ export const joinRoomServer = createServerFn({ method: "POST" })
     z.object({ device: deviceId, name: displayName, code: roomCode }).parse(data),
   )
   .handler(async ({ data }) => {
+    if (useLocalMultiplayer()) {
+      return localJoinRoom(data.code, data.device, data.name);
+    }
     const client = await admin();
     const { data: result, error } = await client.rpc("mp_join_room", {
       _code: data.code,
@@ -76,6 +105,9 @@ export const startDraftServer = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
+    if (useLocalMultiplayer()) {
+      return localStartDraft(data.room, data.device, data.teamIds);
+    }
     const client = await admin();
     const { data: result, error } = await client.rpc("mp_start_draft", {
       _room: data.room,
@@ -89,6 +121,9 @@ export const startDraftServer = createServerFn({ method: "POST" })
 export const readRoomServer = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ room: roomId, device: deviceId }).parse(data))
   .handler(async ({ data }) => {
+    if (useLocalMultiplayer()) {
+      return localRoomSnapshot(data.room, data.device);
+    }
     const client = await admin();
     const { data: snapshot, error } = await client.rpc("mp_room_snapshot", {
       _room: data.room,
@@ -113,6 +148,17 @@ export const submitPickServer = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
+    if (useLocalMultiplayer()) {
+      return localPickGeneration({
+        room: data.room,
+        generation: data.generation,
+        round: data.round,
+        device: data.device,
+        playerId: data.playerId,
+        slot: data.slot,
+        shared: data.shared,
+      });
+    }
     const client = await admin();
     const { data: result, error } = await client.rpc("mp_pick_generation", {
       _room: data.room,
@@ -130,13 +176,38 @@ export const submitPickServer = createServerFn({ method: "POST" })
 export const registerPlayerServer = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ device: deviceId, name: permanentName }).parse(data))
   .handler(async ({ data }) => {
+    if (useLocalMultiplayer()) {
+      return localRegisterPlayer(data.device, data.name);
+    }
+    try {
+      const client = await admin();
+      const { data: result, error } = await client.rpc("mp_register_player", {
+        _device: data.device,
+        _name: data.name,
+      });
+      if (error) {
+        return { status: "error", message: "Unable to register player." };
+      }
+      return result;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to register player.";
+      return { status: "error", message };
+    }
+  });
+
+export const fetchMyPlayerServer = createServerFn({ method: "POST" })
+  .inputValidator((data) => z.object({ device: deviceId }).parse(data))
+  .handler(async ({ data }) => {
+    if (useLocalMultiplayer()) {
+      return localGetPlayerByDevice(data.device);
+    }
     const client = await admin();
-    const { data: result, error } = await client.rpc("mp_register_player", {
-      _device: data.device,
-      _name: data.name,
-    });
-    if (error) throw new Error("Unable to register player.");
-    return result;
+    const { data: row } = await client
+      .from("mp_players")
+      .select("*")
+      .eq("device_id", data.device)
+      .maybeSingle();
+    return row;
   });
 
 export const recordMatchServer = createServerFn({ method: "POST" })
@@ -160,8 +231,27 @@ export const recordMatchServer = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
+    if (useLocalMultiplayer()) {
+      const shootout = localGetShootout(data.room, data.generation);
+      if (shootout && !shootout.winner) throw new Error("Shootout still in progress.");
+      if (shootout?.winner) data.winner = shootout.winner;
+      return localRecordGeneration({
+        room: data.room,
+        generation: data.generation,
+        hostDevice: data.hostDevice,
+        guestDevice: data.guestDevice,
+        hostName: data.hostName,
+        guestName: data.guestName,
+        hostScore: data.hostScore,
+        guestScore: data.guestScore,
+        winner: data.winner,
+        hostStarName: data.hostStarName,
+        hostStarNation: data.hostStarNation,
+        guestStarName: data.guestStarName,
+        guestStarNation: data.guestStarNation,
+      });
+    }
     const client = await admin();
-    // A drawn match is settled by its interactive shootout: the stored winner wins.
     const { data: shootout } = await client
       .from("mp_shootouts")
       .select("winner")
@@ -202,14 +292,67 @@ export const rematchServer = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
+    if (useLocalMultiplayer()) {
+      const room = localGetRoom(data.room);
+      if (!room || (room.host_device !== data.device && room.guest_device !== data.device)) {
+        throw new Error("Not in this room.");
+      }
+      const teams =
+        data.action === "accept"
+          ? room.mode === "auction"
+            ? []
+            : (room.mode === "ucl" ? generateUclDraft() : generateDraft()).map((t) => t.id)
+          : [];
+      return localRematch({
+        room: data.room,
+        device: data.device,
+        generation: data.generation,
+        action: data.action,
+        request: data.request,
+        teams,
+      });
+    }
     const client = await admin();
     const { data: room } = await client
       .from("mp_rooms")
-      .select("mode,host_device,guest_device")
+      .select("*")
       .eq("id", data.room)
       .maybeSingle();
     if (!room || (room.host_device !== data.device && room.guest_device !== data.device))
       throw new Error("Not in this room.");
+
+    if (room.mode === "auction" && data.action === "accept") {
+      if (room.generation !== data.generation || room.status !== "completed") {
+        return { status: "error", message: "Stale request." };
+      }
+      const nextGen = room.generation + 1;
+      await client.from("mp_picks").delete().eq("room_id", room.id);
+      await client.from("mp_auctions").delete().eq("room_id", room.id);
+      const state = createAuctionState(seedFrom(`${room.id}:${nextGen}`));
+      await client.from("mp_auctions").upsert({
+        room_id: room.id,
+        generation: nextGen,
+        state: JSON.parse(JSON.stringify(state)),
+        updated_at: new Date().toISOString(),
+      });
+      const { data: updated, error } = await client
+        .from("mp_rooms")
+        .update({
+          generation: nextGen,
+          status: "auctioning",
+          team_ids: [],
+          started_at: new Date().toISOString(),
+          rematch_requests: 0,
+          rematch_request_id: null,
+          rematch_requested_at: null,
+        })
+        .eq("id", room.id)
+        .select("*")
+        .maybeSingle();
+      if (error || !updated) throw new Error("Unable to update rematch.");
+      return { status: "ok", room: updated };
+    }
+
     const teams =
       data.action === "accept"
         ? (room.mode === "ucl" ? generateUclDraft() : generateDraft()).map((t) => t.id)

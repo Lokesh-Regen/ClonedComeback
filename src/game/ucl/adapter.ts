@@ -18,7 +18,7 @@ import {
 } from "./data";
 import { uclChemistry } from "./chemistry";
 
-export type MultiplayerMode = "classic" | "ucl";
+export type MultiplayerMode = "classic" | "ucl" | "auction";
 export const UCL_TEAM_PREFIX = "ucl:";
 
 const uclToPlayer = (p: UclHistoricalPlayer): Player => ({

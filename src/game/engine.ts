@@ -224,7 +224,7 @@ export function outcomeProfile(score: number): { us: number; them: number } {
 /* ---------- match simulation ---------- */
 
 export type EventKind =
-  | "goal" | "pen-goal" | "pen-miss" | "yellow" | "red" | "second-yellow"
+  | "goal" | "pen-goal" | "pen-miss" | "pen-award" | "yellow" | "red" | "second-yellow"
   | "save" | "own-goal" | "free-kick" | "long-range" | "post" | "info";
 
 export interface MatchEvent {

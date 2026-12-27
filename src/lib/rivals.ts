@@ -2,7 +2,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { getDeviceId } from "@/lib/legends";
 import type { Player } from "@/game/data";
 import type { Contribution, Squad } from "@/game/engine";
-import { recordMatchServer, registerPlayerServer } from "@/lib/multiplayer.functions";
+import {
+  fetchMyPlayerServer,
+  recordMatchServer,
+  registerPlayerServer,
+} from "@/lib/multiplayer.functions";
 
 export interface RivalPlayer {
   id: string;
@@ -81,14 +85,15 @@ export async function registerPlayer(
 }
 
 export async function fetchMyPlayer(): Promise<RivalPlayer | null> {
-  const { data } = await supabase
-    .from("mp_players")
-    .select("*")
-    .eq("device_id", getDeviceId())
-    .maybeSingle();
-  const row = (data ?? null) as RivalPlayer | null;
-  if (row) cachePermanentName(row.permanent_name);
-  return row;
+  try {
+    const row = (await fetchMyPlayerServer({
+      data: { device: getDeviceId() },
+    })) as RivalPlayer | null;
+    if (row) cachePermanentName(row.permanent_name);
+    return row;
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchRankings(): Promise<RivalPlayer[]> {

@@ -557,6 +557,36 @@ export type Database = {
           },
         ]
       }
+      mp_auctions: {
+        Row: {
+          room_id: string
+          generation: number
+          state: Json
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          room_id: string
+          generation: number
+          state: Json
+          updated_at?: string
+        }
+        Update: {
+          room_id?: string
+          generation?: number
+          state?: Json
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mp_auctions_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "mp_rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
