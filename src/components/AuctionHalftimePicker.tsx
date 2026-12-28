@@ -20,12 +20,30 @@ export function AuctionHalftimePicker({
   opp: AuctionHalftimeMood | null;
   locked: boolean;
   canPick: boolean;
-  onPick: (m: AuctionHalftimeMood) => void;
+  onPick: (m: AuctionHalftimeMood) => void | Promise<void>;
 }) {
   const [busy, setBusy] = useState<AuctionHalftimeMood | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
   useEffect(() => {
     if (mine) setBusy(null);
   }, [mine]);
+
+  useEffect(() => {
+    if (busy === null) return;
+    const t = setTimeout(() => setBusy(null), 4000);
+    return () => clearTimeout(t);
+  }, [busy]);
+
+  const pick = (m: AuctionHalftimeMood) => {
+    if (mine || locked || !canPick) return;
+    setErr(null);
+    setBusy(m);
+    void Promise.resolve(onPick(m)).catch(() => {
+      setErr("Could not save your choice. Try again.");
+      setBusy(null);
+    });
+  };
 
   return (
     <div className="glass-card mx-auto mt-4 max-w-md rounded-lg border border-gold/30 p-4 text-center">
@@ -42,6 +60,7 @@ export function AuctionHalftimePicker({
             ? "Pick your approach for the second half."
             : "Waiting for the players in this match…"}
       </p>
+      {err && <p className="mt-2 text-[12px] text-destructive">{err}</p>}
       {canPick && !locked && (
         <div className="mt-4 grid grid-cols-3 gap-2">
           {MOODS.map((m) => (
@@ -49,10 +68,7 @@ export function AuctionHalftimePicker({
               key={m.id}
               type="button"
               disabled={Boolean(mine) || busy !== null}
-              onClick={() => {
-                setBusy(m.id);
-                onPick(m.id);
-              }}
+              onClick={() => pick(m.id)}
               className={`rounded-md border px-2 py-3 text-left transition ${
                 mine === m.id
                   ? "border-gold bg-gold/15 text-foreground"
@@ -67,8 +83,8 @@ export function AuctionHalftimePicker({
       )}
       {mine && !locked && (
         <p className="mt-3 text-sm text-muted-foreground">
-          You chose <span className="font-semibold text-foreground">{mine}</span>. Opponent still
-          deciding…
+          You chose <span className="font-semibold text-foreground">{mine}</span>. Waiting for your
+          opponent…
         </p>
       )}
     </div>

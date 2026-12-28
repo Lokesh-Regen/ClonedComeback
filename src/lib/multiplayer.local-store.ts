@@ -1193,7 +1193,20 @@ export function localHalftimeSnapshot(input: {
       opened_at: input.open ? Date.now() : null,
     };
     store.halftimes.push(row);
-  } else if (input.open && row.opened_at === null) row.opened_at = Date.now();
+  } else if (input.open && row.opened_at === null) {
+    row.opened_at = Date.now();
+  }
+  if (input.open) {
+    store.halftimeChoices = store.halftimeChoices.filter(
+      (c) =>
+        !(
+          c.room_id === input.room &&
+          c.generation === input.generation &&
+          c.match_key === input.matchKey
+        ),
+    );
+    if (row.opened_at === null) row.opened_at = Date.now();
+  }
   save(store);
   const playerSide = auctionSideForDevice(room, input.device);
   return localHalftimeView(
@@ -1218,8 +1231,10 @@ export function localHalftimeChoose(
   const store = load();
   const room = store.rooms.find((r) => r.id === roomId);
   if (!room || room.generation !== generation) throw new Error("Stale match.");
-  const playerSide = auctionSideForDevice(room, device);
-  if (!playerSide) throw new Error("Not in this auction.");
+  const playerSide =
+    auctionSideForDevice(room, device) ??
+    (room.host_device === device ? homeSide : room.guest_device === device ? awaySide : null);
+  if (!playerSide) throw new Error("Not in this room.");
   if (playerSide !== homeSide && playerSide !== awaySide) {
     throw new Error("You are not in this fixture.");
   }

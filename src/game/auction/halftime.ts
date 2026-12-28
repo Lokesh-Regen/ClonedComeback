@@ -24,6 +24,9 @@ export function lockedHalftime(
   away: AuctionHalftimeMood | null | undefined,
   pickMs: number,
 ): { locked: boolean; home: AuctionHalftimeMood; away: AuctionHalftimeMood } {
+  if (home && away) {
+    return { locked: true, home, away };
+  }
   const expired = openedAt !== null && now >= openedAt + pickMs;
   const h = home ?? (expired ? "balanced" : null);
   const a = away ?? (expired ? "balanced" : null);

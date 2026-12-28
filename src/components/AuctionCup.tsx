@@ -36,7 +36,7 @@ import {
   type Room,
 } from "@/lib/multiplayer";
 import type { HalftimeView } from "@/lib/halftime.functions";
-import { useAiHalftimeHost } from "@/hooks/useAiHalftimeHost";
+import { refreshHalftimeView, useAiHalftimeHost } from "@/hooks/useAiHalftimeHost";
 import { useCupHalftimeSlip } from "@/hooks/useHalftimeFilmPause";
 
 type Names = Record<AuctionSide, string>;
@@ -269,6 +269,12 @@ function CupMatchView({
   const htFilmMs = useMemo(() => filmMsAtMinute(film, 45), [film]);
   const matchKey = `cup:${matchIndex}`;
   const matchSeed = cupMatchSeed(roomSeed, matchIndex);
+  const clientHtOpenedAt = useRef<number | null>(null);
+  const refreshHt = useCallback(() => {
+    void refreshHalftimeView(room.id, room.generation, matchKey, match.home, match.away)
+      .then(setHtView)
+      .catch(() => {});
+  }, [room.id, room.generation, matchKey, match.home, match.away]);
 
   useEffect(() => {
     htOpened.current = false;
@@ -277,6 +283,7 @@ function CupMatchView({
     setHtResolved(false);
     setHtHold(false);
     setHtView(null);
+    clientHtOpenedAt.current = null;
   }, [matchIndex, matchSeed, room.generation]);
 
   useCupHalftimeSlip(htHold, htSlipMs);
@@ -293,10 +300,11 @@ function CupMatchView({
       if (ms >= htFilmMs && !htOpened.current) {
         htOpened.current = true;
         if (ms > htFilmMs) htSlipMs.current += ms - htFilmMs;
+        clientHtOpenedAt.current = Date.now();
         setHtHold(true);
         void halftimeOpen(room.id, room.generation, matchKey, match.home, match.away)
           .then(setHtView)
-          .catch(() => {});
+          .catch(() => refreshHt());
       }
     };
     const id = setInterval(tick, 200);
@@ -305,18 +313,21 @@ function CupMatchView({
 
   useEffect(() => {
     if (!htOpened.current) return;
-    const poll = () => {
-      void halftimeSnapshot(room.id, room.generation, matchKey, match.home, match.away)
-        .then(setHtView)
-        .catch(() => {});
-    };
-    poll();
-    const id = setInterval(poll, 500);
+    refreshHt();
+    const id = setInterval(refreshHt, 500);
     return () => clearInterval(id);
-  }, [room.id, room.generation, matchKey, match.home, match.away, htHold]);
+  }, [refreshHt, htHold]);
+
+  const htOpenedAt = htView?.openedAt ?? clientHtOpenedAt.current;
+  const htPickMs = htView?.pickMs ?? 10_000;
+  const htLocked =
+    htView?.locked ||
+    (htOpenedAt !== null &&
+      Date.now() >= htOpenedAt + htPickMs &&
+      Boolean(htView?.mine || !playing));
 
   useEffect(() => {
-    if (!htView?.locked || htApplied.current) return;
+    if (!htLocked || htApplied.current) return;
     htApplied.current = true;
     const homeSquad = state.squads[match.home];
     const awaySquad = state.squads[match.away];
@@ -326,7 +337,7 @@ function CupMatchView({
     });
     const resolved = simulateAuctionMatch(homeSquad, awaySquad, matchSeed, {
       allowDraw: match.stage === "league",
-      halftime: { home: htView.home, away: htView.away },
+      halftime: { home: htView?.home ?? "balanced", away: htView?.away ?? "balanced" },
     });
     const merged = { ...resolved, events: mergeHalftimeEvents(preview, resolved) };
     onResult(matchIndex, merged);
@@ -335,22 +346,18 @@ function CupMatchView({
     if (ms > htFilmMs) htSlipMs.current += ms - htFilmMs;
     setHtHold(false);
     setHtResolved(true);
-  }, [htView, state.squads, match, matchSeed, matchIndex, onResult, view, clock, film.end, htFilmMs]);
+  }, [htLocked, htView, state.squads, match, matchSeed, matchIndex, onResult, view, clock, film.end, htFilmMs]);
 
   const htSecondsLeft =
-    htView?.openedAt != null
-      ? Math.ceil((htView.openedAt + htView.pickMs - Date.now()) / 1000)
-      : 10;
+    htOpenedAt != null ? Math.ceil((htOpenedAt + htPickMs - Date.now()) / 1000) : 10;
 
-  const isHost = room.host_device === getDeviceId();
   useAiHalftimeHost({
-    isHost,
     room,
     matchKey,
     homeSide: match.home,
     awaySide: match.away,
-    windowOpen: Boolean(htHold && htView),
-    locked: Boolean(htView?.locked),
+    windowOpen: Boolean(htHold),
+    onView: refreshHt,
   });
 
   return (
@@ -370,22 +377,24 @@ function CupMatchView({
         heading={(minute, ended) => `${match.label} · ${ended ? "Full time" : `${minute}'`}`}
         subline={() => `${us.name} vs ${them.name}`}
       />
-      {htHold && htView && (
+      {htHold && (
         <AuctionHalftimePicker
           secondsLeft={htSecondsLeft}
-          mine={htView.mine}
-          opp={htView.opp}
-          locked={htView.locked}
+          mine={htView?.mine ?? null}
+          opp={htView?.opp ?? null}
+          locked={htLocked}
           canPick={playing}
-          onPick={(choice) => {
-            void halftimeChoose(
+          onPick={async (choice) => {
+            const next = await halftimeChoose(
               room.id,
               room.generation,
               matchKey,
               match.home,
               match.away,
               choice,
-            ).then(setHtView);
+            );
+            setHtView(next);
+            refreshHt();
           }}
         />
       )}

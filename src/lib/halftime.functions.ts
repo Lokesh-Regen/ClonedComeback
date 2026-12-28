@@ -190,8 +190,14 @@ export const halftimeChooseServer = createServerFn({ method: "POST" })
     const { data: r } = await client.from("mp_rooms").select("*").eq("id", data.room).maybeSingle();
     if (!r) throw new Error("No room.");
     if (r.generation !== data.generation) throw new Error("Stale match.");
-    const playerSide = auctionSideForDevice(r, data.device);
-    if (!playerSide) throw new Error("Not in this auction.");
+    const playerSide =
+      auctionSideForDevice(r, data.device) ??
+      (r.host_device === data.device
+        ? data.homeSide
+        : r.guest_device === data.device
+          ? data.awaySide
+          : null);
+    if (!playerSide) throw new Error("Not in this room.");
     if (playerSide !== data.homeSide && playerSide !== data.awaySide) {
       throw new Error("You are not in this fixture.");
     }

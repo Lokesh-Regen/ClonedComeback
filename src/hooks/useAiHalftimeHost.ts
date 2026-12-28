@@ -2,57 +2,70 @@ import { useEffect, useRef } from "react";
 import type { AuctionSide } from "@/game/auction";
 import { aiHalftimeMood } from "@/game/ai/choices";
 import { seedFrom } from "@/game/versus";
-import { aiDeviceForSide, roomHasAiOpponent } from "@/lib/aiOpponent";
-import { halftimeChooseAs, type Room } from "@/lib/multiplayer";
+import { aiDeviceForSide, isAiDevice, roomHasAiOpponent } from "@/lib/aiOpponent";
+import { getDeviceId, halftimeChooseAs, halftimeSnapshot, type Room } from "@/lib/multiplayer";
 
-/** Host fills halftime picks for any AI side in this fixture. */
+/** The human client submits half-time choices for every AI seat in this fixture. */
 export function useAiHalftimeHost({
-  isHost,
   room,
   matchKey,
   homeSide,
   awaySide,
   windowOpen,
-  locked,
+  onView,
 }: {
-  isHost: boolean;
   room: Room;
   matchKey: string;
   homeSide: AuctionSide;
   awaySide: AuctionSide;
   windowOpen: boolean;
-  locked: boolean;
+  onView: () => void;
 }) {
-  const sent = useRef(new Set<string>());
+  const human = !isAiDevice(getDeviceId());
+  const inFlight = useRef(new Set<string>());
 
   useEffect(() => {
-    if (!windowOpen || locked) sent.current.clear();
-  }, [windowOpen, locked, matchKey, room.generation]);
-
-  useEffect(() => {
-    if (!isHost || !roomHasAiOpponent(room) || !windowOpen || locked) return;
+    if (!human || !roomHasAiOpponent(room) || !windowOpen) {
+      inFlight.current.clear();
+      return;
+    }
     const sides: AuctionSide[] = [homeSide, awaySide];
-    const run = () => {
+    const run = async () => {
       for (const side of sides) {
         const dev = aiDeviceForSide(room, side);
         if (!dev) continue;
-        const key = `${matchKey}:${side}`;
-        if (sent.current.has(key)) continue;
-        sent.current.add(key);
-        const seed = seedFrom(`${room.id}:${room.generation}:${matchKey}:${side}:ht`);
-        void halftimeChooseAs(
-          dev,
-          room.id,
-          room.generation,
-          matchKey,
-          homeSide,
-          awaySide,
-          aiHalftimeMood(seed),
-        ).catch(() => sent.current.delete(key));
+        const key = `${room.generation}:${matchKey}:${side}`;
+        if (inFlight.current.has(key)) continue;
+        inFlight.current.add(key);
+        try {
+          const seed = seedFrom(`${room.id}:${room.generation}:${matchKey}:${side}:ht`);
+          await halftimeChooseAs(
+            dev,
+            room.id,
+            room.generation,
+            matchKey,
+            homeSide,
+            awaySide,
+            aiHalftimeMood(seed),
+          );
+          onView();
+        } catch {
+          inFlight.current.delete(key);
+        }
       }
     };
-    run();
-    const id = setInterval(run, 900);
+    void run();
+    const id = setInterval(() => void run(), 600);
     return () => clearInterval(id);
-  }, [isHost, room, matchKey, homeSide, awaySide, windowOpen, locked]);
+  }, [human, room, matchKey, homeSide, awaySide, windowOpen, onView]);
+}
+
+export function refreshHalftimeView(
+  roomId: string,
+  generation: number,
+  matchKey: string,
+  homeSide: AuctionSide,
+  awaySide: AuctionSide,
+) {
+  return halftimeSnapshot(roomId, generation, matchKey, homeSide, awaySide);
 }
