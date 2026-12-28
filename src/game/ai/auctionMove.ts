@@ -11,6 +11,7 @@ import type { SlotId } from "@/game/engine";
 import {
   aiAuctionPersona,
   bestPlacementSlot,
+  inPositionSlotsForLot,
   maxWillingBidEuros,
   pickBidRaise,
   slotsStillNeeded,
@@ -46,7 +47,7 @@ export function aiAuctionCommand(
 
   if (canBid(state, side)) {
     const lot = AUCTION_PLAYER_BY_ID[lotId];
-    if (!lot || slotsStillNeeded(squad) <= 0) {
+    if (!lot || slotsStillNeeded(squad) <= 0 || !inPositionSlotsForLot(lotId, squad).length) {
       if (canSkip(state, side)) return { kind: "skip", lot: lotId };
       return null;
     }

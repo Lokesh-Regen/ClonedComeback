@@ -10,6 +10,7 @@ import { halftimeChoose, halftimeOpen, halftimeSnapshot } from "@/lib/multiplaye
 import {
   AUCTION_PLAYER_BY_ID,
   auctionStrengthOf,
+  auctionFirstHalfEvents,
   defaultAuctionHalftime,
   mergeHalftimeEvents,
   simulateAuctionMatch,
@@ -1082,6 +1083,11 @@ function DraftRoom({
     setVersusResolved(null);
   }, [matchSeed, draftKey]);
   const result = useMemo(() => (versus ? fromPerspective(versus, me) : null), [versus, me]);
+  const matchBroadcast = useMemo(() => {
+    if (!result || !auction) return result;
+    if (versusResolved) return result;
+    return { ...result, events: auctionFirstHalfEvents(result.events) };
+  }, [result, auction, versusResolved]);
   const displayResult = useMemo(() => {
     if (!result) return null;
     if (!shootoutOutcome) return result;
@@ -1151,10 +1157,10 @@ function DraftRoom({
     );
   }
 
-  if (stage === "match" && result && versus) {
+  if (stage === "match" && matchBroadcast && versus) {
     return (
       <VersusMatchView
-        result={result}
+        result={matchBroadcast}
         kickoffAt={kickoffAt}
         myName={myName}
         oppName={oppName}
@@ -1583,16 +1589,22 @@ function VersusMatchView({
   onVersusResolved?: (v: import("@/game/versus").VersusResult) => void;
   onDone: () => void;
 }) {
-  const [events, setEvents] = useState(result.events);
-  useEffect(() => {
-    setEvents(result.events);
-  }, [result]);
   const [activePen, setActivePen] = useState<number | null>(null);
   const [htView, setHtView] = useState<HalftimeView | null>(null);
   const [htHold, setHtHold] = useState(false);
   const htOpened = useRef(false);
   const htApplied = useRef(false);
   const [htResolved, setHtResolved] = useState(false);
+  const [events, setEvents] = useState(() =>
+    auction ? auctionFirstHalfEvents(result.events) : result.events,
+  );
+  useEffect(() => {
+    if (auction && !htResolved) {
+      if (!htOpened.current) setEvents(auctionFirstHalfEvents(result.events));
+      return;
+    }
+    setEvents(result.events);
+  }, [result, auction, htResolved]);
 
   const total = useMemo(() => {
     const lastMinute = events.reduce((m, e) => Math.max(m, e.minute), 90);

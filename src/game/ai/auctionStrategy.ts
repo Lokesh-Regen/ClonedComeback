@@ -2,6 +2,7 @@ import {
   AUCTION_PLAYER_BY_ID,
   auctionLotChemPreview,
   auctionStrengthOf,
+  slotAccepts,
   toPlayer,
 } from "@/game/auction";
 import type { AuctionPlayer } from "@/game/auction";
@@ -10,21 +11,19 @@ import { aiPickFromSeed } from "@/game/ai/choices";
 
 const XI = 11;
 /** €m kept for each empty slot after winning this lot. */
-const MIN_RESERVE_PER_EMPTY = 5;
+const MIN_RESERVE_PER_EMPTY = 7;
 /** Max single-lot spend even for elite targets. */
-const HARD_LOT_CAP = 32;
+const HARD_LOT_CAP = 26;
 
 export type AiAuctionPersona = {
-  /** Bid ceiling multiplier (~0.88–1.12). */
   spend: number;
-  /** Minimum marginal strength gain to enter a lot (0–1 scale). */
   minGain: number;
 };
 
 export function aiAuctionPersona(roomSeed: number, side: string): AiAuctionPersona {
   const n = aiPickFromSeed(roomSeed + side.charCodeAt(0) * 17);
   const spend = 0.88 + (n % 25) / 100;
-  const minGain = 0.006 + (n % 7) / 1000;
+  const minGain = 0.008 + (n % 6) / 1000;
   return { spend, minGain };
 }
 
@@ -36,47 +35,74 @@ export function slotsStillNeeded(squad: Squad): number {
   return Math.max(0, XI - squadFillCount(squad));
 }
 
-/** Slot that maximises auction strength (rating + chemistry rules). */
+/** In-position empty slots this lot can legally fill (only what is on the lot card). */
+export function inPositionSlotsForLot(lotId: string, squad: Squad): SlotId[] {
+  const ap = AUCTION_PLAYER_BY_ID[lotId];
+  if (!ap) return [];
+  return SLOTS.filter((s) => !squad[s.id] && slotAccepts(s.id, ap)).map((s) => s.id);
+}
+
+function slotFitScore(ap: AuctionPlayer, slot: SlotId): number {
+  if (!slotAccepts(slot, ap)) return -1;
+  let score = 0;
+  if (ap.slotGroup === slot) score += 8;
+  const primary = ap.positions[0];
+  const def = SLOTS.find((s) => s.id === slot);
+  if (def?.accepts.some((p) => primary === p || (primary === "CB" && p === "CB"))) score += 3;
+  return score;
+}
+
+/** Prefer authored slot, then best strength among legal positions only. */
 export function bestPlacementSlot(lotId: string, squad: Squad): SlotId | null {
   const ap = AUCTION_PLAYER_BY_ID[lotId];
   if (!ap) return null;
-  const base = auctionStrengthOf(squad).value;
-  let best: { slot: SlotId; value: number } | null = null;
-  for (const { id } of SLOTS) {
-    if (squad[id]) continue;
-    const next = { ...squad, [id]: toPlayer(ap) };
-    const value = auctionStrengthOf(next).value;
-    if (!best || value > best.value) best = { slot: id, value };
+  const legal = inPositionSlotsForLot(lotId, squad);
+  if (legal.length) {
+    if (legal.includes(ap.slotGroup)) return ap.slotGroup;
+    const base = auctionStrengthOf(squad).value;
+    let best: { slot: SlotId; score: number } | null = null;
+    for (const slot of legal) {
+      const value = auctionStrengthOf({ ...squad, [slot]: toPlayer(ap) }).value;
+      const fit = slotFitScore(ap, slot);
+      const score = value * 100 + fit;
+      if (!best || score > best.score) best = { slot, score };
+    }
+    return best?.slot ?? legal[0]!;
   }
-  return best?.slot ?? null;
+  if (slotsStillNeeded(squad) <= 1) {
+    const open = SLOTS.find((s) => !squad[s.id]);
+    return open?.id ?? null;
+  }
+  return null;
 }
 
-/** Change in team strength value if the lot is placed optimally. */
+/** Marginal team strength only when placed in-position. */
 export function marginalLotStrengthGain(lotId: string, squad: Squad): number {
   const ap = AUCTION_PLAYER_BY_ID[lotId];
   if (!ap) return 0;
+  const legal = inPositionSlotsForLot(lotId, squad);
+  if (!legal.length) return 0;
   const base = auctionStrengthOf(squad).value;
   let best = 0;
-  for (const { id } of SLOTS) {
-    if (squad[id]) continue;
-    const next = { ...squad, [id]: toPlayer(ap) };
+  for (const slot of legal) {
+    const next = { ...squad, [slot]: toPlayer(ap) };
     best = Math.max(best, auctionStrengthOf(next).value - base);
   }
   return best;
 }
 
-function criticalRoleBoost(lot: AuctionPlayer, squad: Squad): number {
-  const empty = SLOTS.filter((s) => !squad[s.id]);
-  const needGk = empty.some((s) => s.id === "GK");
-  if (needGk && lot.positions.includes("GK")) return 6;
-  const needSt = empty.some((s) => s.id === "ST");
-  if (needSt && lot.positions.includes("ST") && lot.ovr >= 84) return 2;
+function roleNeedBoost(lot: AuctionPlayer, squad: Squad): number {
+  const emptyIds = SLOTS.filter((s) => !squad[s.id]).map((s) => s.id);
+  if (emptyIds.includes("GK") && lot.positions.includes("GK")) return 5;
+  for (const slot of emptyIds) {
+    if (slotAccepts(slot, lot) && lot.slotGroup === slot) return 4;
+  }
+  if (emptyIds.includes("ST") && lot.positions.includes("ST") && lot.ovr >= 84) return 2;
   return 0;
 }
 
 /**
- * Highest absolute bid (€m) this manager should pay for the current lot,
- * from marginal strength + chemistry preview and remaining budget.
+ * Max bid from visible lot + squad state. Returns 0 when the lot fits nowhere in-position.
  */
 export function maxWillingBidEuros(
   lot: AuctionPlayer,
@@ -87,20 +113,24 @@ export function maxWillingBidEuros(
   const needed = slotsStillNeeded(squad);
   if (needed <= 0) return 0;
 
+  const legal = inPositionSlotsForLot(lot.id, squad);
+  if (!legal.length) return 0;
+
   const preview = auctionLotChemPreview(lot, squad);
   const gain = marginalLotStrengthGain(lot.id, squad);
-  if (gain < persona.minGain && needed > 2 && !preview.highlight.length) return 0;
-  if (!preview.canPlayInPosition && lot.ovr < 87 && needed > 3) return 0;
+  if (gain < persona.minGain && needed > 2 && !preview.highlight.length && roleNeedBoost(lot, squad) < 3) {
+    return 0;
+  }
 
   const topLink = preview.links[0]?.mult ?? 1;
-  const chemEuros = topLink >= 3 ? 5 : topLink >= 2 ? 3 : 0;
-  const ratingEuros = (lot.ovr - 80) * 0.55;
-  const gainEuros = gain * 140;
-  const roleEuros = criticalRoleBoost(lot, squad);
+  const chemEuros = topLink >= 3 ? 4 : topLink >= 2 ? 2 : 0;
+  const ratingEuros = Math.max(0, (lot.ovr - 82) * 0.45);
+  const gainEuros = gain * 120;
+  const roleEuros = roleNeedBoost(lot, squad);
 
-  let willing = (3 + ratingEuros + gainEuros + chemEuros + roleEuros) * persona.spend;
-  if (needed > 7) willing *= 0.72;
-  else if (needed > 4) willing *= 0.88;
+  let willing = (2 + ratingEuros + gainEuros + chemEuros + roleEuros) * persona.spend;
+  if (needed > 8) willing *= 0.65;
+  else if (needed > 5) willing *= 0.82;
 
   willing = Math.min(willing, HARD_LOT_CAP);
   const affordable = Math.max(0, budget - (needed - 1) * MIN_RESERVE_PER_EMPTY);

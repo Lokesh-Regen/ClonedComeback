@@ -19,6 +19,7 @@ import { AuctionHalftimePicker } from "@/components/AuctionHalftimePicker";
 import { buildFilm, filmMsAtMinute } from "@/game/matchFilm";
 import {
   cupMatchSeed,
+  auctionFirstHalfEvents,
   defaultAuctionHalftime,
   mergeHalftimeEvents,
   simulateAuctionMatch,
@@ -244,19 +245,28 @@ function CupMatchView({
     () => ({ name: names[theirs], squad: state.squads[theirs] }),
     [names, theirs, state],
   );
-  const [events, setEvents] = useState(() => fromPerspective(match.result, view).events);
-  useEffect(() => {
-    setEvents(fromPerspective(match.result, view).events);
-  }, [match.result, view]);
-  const total = matchMinutes(match.result);
-  const film = useMemo(() => buildFilm(events, total, us, them), [events, total, us, them]);
-  const htFilmMs = useMemo(() => filmMsAtMinute(film, 45), [film]);
   const [htView, setHtView] = useState<HalftimeView | null>(null);
   const [htHold, setHtHold] = useState(false);
   const htOpened = useRef(false);
   const htApplied = useRef(false);
   const htSlipMs = useRef(0);
   const [htResolved, setHtResolved] = useState(false);
+  const [events, setEvents] = useState(() =>
+    auctionFirstHalfEvents(fromPerspective(match.result, view).events),
+  );
+  useEffect(() => {
+    if (!htResolved) {
+      if (!htOpened.current) setEvents(auctionFirstHalfEvents(fromPerspective(match.result, view).events));
+      return;
+    }
+    setEvents(fromPerspective(match.result, view).events);
+  }, [match.result, view, htResolved]);
+  const total = useMemo(() => {
+    const last = events.reduce((m, e) => Math.max(m, e.minute), 90);
+    return last > 90 ? 120 : matchMinutes(match.result);
+  }, [events, match.result]);
+  const film = useMemo(() => buildFilm(events, total, us, them), [events, total, us, them]);
+  const htFilmMs = useMemo(() => filmMsAtMinute(film, 45), [film]);
   const matchKey = `cup:${matchIndex}`;
   const matchSeed = cupMatchSeed(roomSeed, matchIndex);
 

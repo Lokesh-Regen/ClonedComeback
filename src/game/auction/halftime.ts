@@ -1,6 +1,11 @@
 import { seedFrom, type VersusEvent, type VersusResult } from "@/game/versus";
 import type { AuctionHalftimeMood } from "./simConstants";
 
+/** Live broadcast before half-time choices: no second-half spoilers from the preview sim. */
+export function auctionFirstHalfEvents(events: VersusEvent[]): VersusEvent[] {
+  return events.filter((e) => e.minute < 45 || (e.minute === 45 && e.kind === "info"));
+}
+
 export function mergeHalftimeEvents(preview: VersusResult, resolved: VersusResult): VersusEvent[] {
   const first = resolved.events.filter((e) => e.minute < 45);
   const half = resolved.events.find((e) => e.minute === 45 && e.kind === "info");

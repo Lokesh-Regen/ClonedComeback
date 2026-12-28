@@ -15,7 +15,8 @@ No packages were added.
 ## Multiplayer AI & half-time (Dec 28 evening)
 
 - **Play with AI:** per empty lobby seat **Add AI** (host only, before start). Auction AI bids on team strength/chemistry with budget reserves; draft AI optimises rating + chem.
-- **Auction half-time:** film clock now pauses during the picker; second half replays after locked choices instead of jumping to full time.
+- **Auction half-time:** broadcast uses first-half events only until picks lock, then re-simulates the second half (no preview spoiler / skip).
+- **Auction AI:** bids only on the visible lot when it fits an empty position; places players in-position (prefers authored `slotGroup`), with stronger budget reserves.
 
 ## Auction XI engine (Dec 28)
 
