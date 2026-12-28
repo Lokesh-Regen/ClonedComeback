@@ -4,8 +4,10 @@ import { Eye, Trophy } from "lucide-react";
 import { TickerTape } from "@/components/Football";
 import { ScorerList, Section, Shell, Stat } from "@/components/GameUI";
 import { MatchBroadcast } from "@/components/MatchBroadcast";
+import { AuctionManagerLineups } from "@/components/AuctionManagerLineups";
 import { Pitch } from "@/components/Pitch";
 import { auctionStrengthOf, type AuctionSide, type AuctionState } from "@/game/auction";
+import { auctionSeats } from "@/game/auction/seats";
 import {
   buildCup,
   cupPhaseAt,
@@ -91,6 +93,10 @@ function CupRoom({
 }) {
   const { state, side, offset } = loaded;
   const names = useMemo(() => auctionSeatNames(room), [room]);
+  const lineupSides = useMemo(
+    () => auctionSeats(roomAuctionPlayerCount(room) === 4 ? 4 : 3),
+    [room.auction_player_count],
+  );
   const cup = useMemo(
     () =>
       buildCup(
@@ -121,7 +127,7 @@ function CupRoom({
 
   if (phase.type === "draw") {
     return (
-      <Shell>
+      <Shell wide>
         <div className="animate-screen">
           <h1 className="font-display text-5xl font-bold">
             {cup.format === "league" ? "The fixtures" : "The draw"}
@@ -132,6 +138,15 @@ function CupRoom({
               : "Drawn at random. Win your semi-final to reach the final."}
           </p>
           <div className="mt-6">
+            <AuctionManagerLineups
+              names={names}
+              squads={state.squads}
+              sides={lineupSides}
+              me={side}
+              sectionTitle="Every manager's XI"
+            />
+          </div>
+          <div className="mt-6">
             {cup.format === "league" ? (
               <Fixtures cup={cup} names={names} me={side} />
             ) : (
@@ -139,9 +154,6 @@ function CupRoom({
             )}
           </div>
           <Countdown label={cup.matches[0]!.label} until={phase.until} clock={clock} />
-          <Section title="Your XI">
-            <TeamSheet state={state} side={side} />
-          </Section>
         </div>
       </Shell>
     );

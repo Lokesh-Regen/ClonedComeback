@@ -26,6 +26,7 @@ import {
 } from "@/game/auction/halftimeLocal";
 import type { HalftimeView } from "@/lib/halftime.functions";
 import { Pitch } from "@/components/Pitch";
+import { ManagerLineup } from "@/components/AuctionManagerLineups";
 import { OpponentRibbon } from "@/components/OpponentRibbon";
 import { Button } from "@/components/ui/button";
 import { ShareResult } from "@/components/ShareResult";
@@ -133,7 +134,7 @@ export const Route = createFileRoute("/versus")({
 });
 
 const REVEAL_MS = 1900;
-const KICKOFF_SECONDS = 10;
+const KICKOFF_SECONDS = 14;
 const FULL_TIME_HOLD_MS = 1800;
 
 type Stage =
@@ -1177,27 +1178,42 @@ function DraftRoom({
 
   if (stage === "review" && result) {
     return (
-      <Shell ucl={ucl}>
+      <Shell ucl={ucl} wide={auction}>
         <div className="animate-screen">
           <h1 className="text-gradient-gold font-display text-5xl font-bold">
             {auction ? "Auction Complete" : "Draft Complete"}
           </h1>
           <p className="mt-1 text-xs uppercase tracking-[0.04em] text-muted-foreground">
-            {myName} vs {oppName}
+            {auction
+              ? "Every manager’s starting XI — same view as after full time."
+              : `${myName} vs ${oppName}`}
           </p>
-          <div className="mt-5">
-            <OpponentRibbon name={oppName} squad={oppSquad} ucl={ucl} />
-          </div>
-          <div className="mt-5">
-            <Pitch squad={mySquad} ucl={ucl} auction={auction} />
-          </div>
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <Stat label="Team Rating" value={myStrength.rating} />
-            <Stat label="Chemistry" value={myStrength.chem} />
-          </div>
-          <p className="mt-3 text-center text-[13px] uppercase tracking-[0.04em] text-muted-foreground">
-            {oppName}: {oppStrength.rating} rating · {oppStrength.chem} chemistry
-          </p>
+          {auction ? (
+            <div className="mt-6 space-y-8">
+              <Section title="Your XI">
+                <ManagerLineup managerName={myName} squad={mySquad} you />
+              </Section>
+              <Section title={`${oppName}'s XI`}>
+                <ManagerLineup managerName={oppName} squad={oppSquad} />
+              </Section>
+            </div>
+          ) : (
+            <>
+              <div className="mt-5">
+                <OpponentRibbon name={oppName} squad={oppSquad} ucl={ucl} />
+              </div>
+              <div className="mt-5">
+                <Pitch squad={mySquad} ucl={ucl} auction={auction} />
+              </div>
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <Stat label="Team Rating" value={myStrength.rating} />
+                <Stat label="Chemistry" value={myStrength.chem} />
+              </div>
+              <p className="mt-3 text-center text-[13px] uppercase tracking-[0.04em] text-muted-foreground">
+                {oppName}: {oppStrength.rating} rating · {oppStrength.chem} chemistry
+              </p>
+            </>
+          )}
           <div className="glass-card mt-8 w-full rounded-md py-4 text-center">
             <p className="text-xs uppercase tracking-[0.04em] text-muted-foreground">
               Kickoff in
