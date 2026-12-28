@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { AuctionSide } from "@/game/auction";
 import { aiHalftimeMood } from "@/game/ai/choices";
+import { saveHalftimeLocalChoice } from "@/game/auction/halftimeLocal";
 import { seedFrom } from "@/game/versus";
 import { aiDeviceForSide, isAiDevice, roomHasAiOpponent } from "@/lib/aiOpponent";
 import { getDeviceId, halftimeChooseAs, halftimeSnapshot, type Room } from "@/lib/multiplayer";
@@ -37,8 +38,9 @@ export function useAiHalftimeHost({
         const key = `${room.generation}:${matchKey}:${side}`;
         if (inFlight.current.has(key)) continue;
         inFlight.current.add(key);
+        const seed = seedFrom(`${room.id}:${room.generation}:${matchKey}:${side}:ht`);
+        const mood = aiHalftimeMood(seed);
         try {
-          const seed = seedFrom(`${room.id}:${room.generation}:${matchKey}:${side}:ht`);
           await halftimeChooseAs(
             dev,
             room.id,
@@ -46,12 +48,13 @@ export function useAiHalftimeHost({
             matchKey,
             homeSide,
             awaySide,
-            aiHalftimeMood(seed),
+            mood,
           );
-          onView();
         } catch {
+          saveHalftimeLocalChoice(room.id, room.generation, matchKey, side, mood);
           inFlight.current.delete(key);
         }
+        onView();
       }
     };
     void run();

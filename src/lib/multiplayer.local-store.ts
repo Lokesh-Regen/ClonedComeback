@@ -1208,7 +1208,13 @@ export function localHalftimeSnapshot(input: {
     if (row.opened_at === null) row.opened_at = Date.now();
   }
   save(store);
-  const playerSide = auctionSideForDevice(room, input.device);
+  const playerSide =
+    auctionSideForDevice(room, input.device) ??
+    (room.host_device === input.device
+      ? input.homeSide
+      : room.guest_device === input.device
+        ? input.awaySide
+        : null);
   return localHalftimeView(
     store,
     room,

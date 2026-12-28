@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AuctionSide } from "@/game/auction";
 import { lockedHalftime } from "@/game/auction/halftime";
 import { AUCTION_HT_PICK_MS, type AuctionHalftimeMood } from "@/game/auction/simConstants";
-import { auctionSideForDevice } from "@/lib/auctionRoom";
+import { auctionPlayerSideForFixture, auctionSideForDevice } from "@/lib/auctionRoom";
 import {
   localHalftimeChoose,
   localHalftimeSnapshot,
@@ -109,7 +109,7 @@ async function ensureRow(client: Admin, roomId: string, generation: number, matc
       room_id: roomId,
       generation,
       match_key: matchKey,
-      opened_at: open ? new Date().toISOString() : null,
+      opened_at: new Date().toISOString(),
     });
     return;
   }
@@ -139,7 +139,7 @@ export const halftimeOpenServer = createServerFn({ method: "POST" })
       throw new Error("Not in this room.");
     }
     await ensureRow(client, data.room, data.generation, data.matchKey, true);
-    const playerSide = auctionSideForDevice(r, data.device);
+    const playerSide = auctionPlayerSideForFixture(r, data.device, data.homeSide, data.awaySide);
     return buildView(
       client,
       data.room,
@@ -160,7 +160,7 @@ export const halftimeSnapshotServer = createServerFn({ method: "POST" })
     const client = await admin();
     const { data: r } = await client.from("mp_rooms").select("*").eq("id", data.room).maybeSingle();
     if (!r) throw new Error("No room.");
-    const playerSide = auctionSideForDevice(r, data.device);
+    const playerSide = auctionPlayerSideForFixture(r, data.device, data.homeSide, data.awaySide);
     return buildView(
       client,
       data.room,
@@ -190,13 +190,12 @@ export const halftimeChooseServer = createServerFn({ method: "POST" })
     const { data: r } = await client.from("mp_rooms").select("*").eq("id", data.room).maybeSingle();
     if (!r) throw new Error("No room.");
     if (r.generation !== data.generation) throw new Error("Stale match.");
-    const playerSide =
-      auctionSideForDevice(r, data.device) ??
-      (r.host_device === data.device
-        ? data.homeSide
-        : r.guest_device === data.device
-          ? data.awaySide
-          : null);
+    const playerSide = auctionPlayerSideForFixture(
+      r,
+      data.device,
+      data.homeSide,
+      data.awaySide,
+    );
     if (!playerSide) throw new Error("Not in this room.");
     if (playerSide !== data.homeSide && playerSide !== data.awaySide) {
       throw new Error("You are not in this fixture.");

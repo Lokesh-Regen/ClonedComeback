@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SCENE_RATIO, createMatchScene } from "@/components/matchScene";
 import { AUCTION_MASTER_POOL } from "@/game/auction";
 import { portraitImageStyle } from "@/game/auction/cardLayout";
@@ -130,6 +130,7 @@ export function MatchBroadcast({
   them,
   heading,
   subline,
+  pitchOverlay,
 }: {
   film: Film;
   /** Current position in the film, in milliseconds. */
@@ -139,6 +140,7 @@ export function MatchBroadcast({
   them: FilmTeam;
   heading: (minute: number, ended: boolean) => string;
   subline: (us: number, them: number) => string;
+  pitchOverlay?: ReactNode;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { minute, revealed, call, ended } = useFilmState(film, clock);
@@ -184,6 +186,7 @@ export function MatchBroadcast({
         aria-label={`Live view of the match: ${us.name} in orange, ${them.name} in blue`}
       >
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
+        {pitchOverlay}
         {call && <MomentCall key={call.index} beat={call} us={us} them={them} />}
       </div>
       <div className="mt-2 flex justify-between gap-4 text-[13px] font-semibold">

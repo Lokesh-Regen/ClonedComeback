@@ -1,92 +1,102 @@
 import { useEffect, useState } from "react";
 import type { AuctionHalftimeMood } from "@/game/auction/simConstants";
 
-const MOODS: { id: AuctionHalftimeMood; label: string; hint: string }[] = [
-  { id: "attack", label: "Attack", hint: "More chances both ends" },
-  { id: "balanced", label: "Balanced", hint: "No change" },
-  { id: "defend", label: "Defend", hint: "Fewer chances both ends" },
+type MoodButton = {
+  id: AuctionHalftimeMood;
+  label: string;
+  hint: string;
+  /** Layout slot on the pitch: our end, centre, or their end. */
+  slot: "defend" | "balanced" | "attack";
+};
+
+const MOODS: MoodButton[] = [
+  { id: "defend", label: "Defend", hint: "Fewer chances", slot: "defend" },
+  { id: "balanced", label: "Balanced", hint: "No change", slot: "balanced" },
+  { id: "attack", label: "Attack", hint: "More chances", slot: "attack" },
 ];
 
+/** Half-time tactics overlay on the live pitch (you play left → right). */
 export function AuctionHalftimePicker({
   secondsLeft,
-  mine,
-  opp,
   locked,
   canPick,
   onPick,
+  visible,
 }: {
   secondsLeft: number;
+  /** Set when you have picked — overlay stays hidden. */
   mine: AuctionHalftimeMood | null;
   opp: AuctionHalftimeMood | null;
   locked: boolean;
   canPick: boolean;
   onPick: (m: AuctionHalftimeMood) => void | Promise<void>;
+  visible: boolean;
 }) {
   const [busy, setBusy] = useState<AuctionHalftimeMood | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (mine) setBusy(null);
-  }, [mine]);
 
   useEffect(() => {
     if (busy === null) return;
-    const t = setTimeout(() => setBusy(null), 4000);
+    const t = setTimeout(() => setBusy(null), 2500);
     return () => clearTimeout(t);
   }, [busy]);
 
+  if (!visible || !canPick || locked) return null;
+
   const pick = (m: AuctionHalftimeMood) => {
-    if (mine || locked || !canPick) return;
-    setErr(null);
+    if (busy !== null) return;
     setBusy(m);
-    void Promise.resolve(onPick(m)).catch(() => {
-      setErr("Could not save your choice. Try again.");
-      setBusy(null);
-    });
+    void Promise.resolve(onPick(m)).finally(() => setBusy(null));
   };
 
+  const bySlot = (slot: MoodButton["slot"]) => MOODS.find((m) => m.slot === slot)!;
+
+  const btn = (m: MoodButton) => (
+    <button
+      key={m.id}
+      type="button"
+      disabled={busy !== null}
+      onClick={() => pick(m.id)}
+      className="flex min-h-[5.5rem] flex-1 flex-col items-center justify-center rounded-lg border border-white/25 bg-black/40 px-2 py-3 text-center text-white shadow-lg transition hover:border-gold/70 hover:bg-black/55 disabled:opacity-60"
+    >
+      <span className="font-display text-base font-bold tracking-wide sm:text-lg">{m.label}</span>
+      <span className="mt-1 text-[10px] uppercase tracking-wider text-white/70 sm:text-[11px]">
+        {m.hint}
+      </span>
+    </button>
+  );
+
   return (
-    <div className="glass-card mx-auto mt-4 max-w-md rounded-lg border border-gold/30 p-4 text-center">
-      <p className="text-xs uppercase tracking-[0.08em] text-gold">Half-time</p>
-      <p className="mt-1 font-display text-2xl font-bold tabular-nums text-foreground">
-        {locked ? "Back under way" : `${Math.max(0, secondsLeft)}s`}
+    <div
+      className="absolute inset-0 z-20 flex flex-col items-stretch justify-center bg-gradient-to-b from-black/45 via-black/35 to-black/50 px-[5%] py-[8%]"
+      role="dialog"
+      aria-label="Half-time tactics"
+    >
+      <p className="pointer-events-none text-center font-display text-sm font-semibold uppercase tracking-[0.2em] text-gold sm:text-base">
+        Half-time · {Math.max(0, secondsLeft)}s
       </p>
-      <p className="mt-2 text-[13px] text-muted-foreground">
-        {locked
-          ? opp !== null
-            ? `Opponent chose ${opp}.`
-            : "Choices locked."
-          : canPick
-            ? "Pick your approach for the second half."
-            : "Waiting for the players in this match…"}
+      <p className="pointer-events-none mt-1 text-center text-[11px] text-white/80 sm:text-xs">
+        Pick your approach for the second half
       </p>
-      {err && <p className="mt-2 text-[12px] text-destructive">{err}</p>}
-      {canPick && !locked && (
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {MOODS.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              disabled={Boolean(mine) || busy !== null}
-              onClick={() => pick(m.id)}
-              className={`rounded-md border px-2 py-3 text-left transition ${
-                mine === m.id
-                  ? "border-gold bg-gold/15 text-foreground"
-                  : "border-border/70 bg-panel/80 text-foreground hover:border-gold/50"
-              }`}
-            >
-              <span className="block text-sm font-semibold">{m.label}</span>
-              <span className="mt-0.5 block text-[11px] text-muted-foreground">{m.hint}</span>
-            </button>
-          ))}
+      <div className="mt-4 flex w-full items-stretch gap-2 sm:mt-5 sm:gap-3">
+        <div className="flex flex-[1.1] flex-col items-center gap-1">
+          <span className="text-[9px] font-semibold uppercase tracking-wider text-white/55 sm:text-[10px]">
+            ← Your goal
+          </span>
+          {btn(bySlot("defend"))}
         </div>
-      )}
-      {mine && !locked && (
-        <p className="mt-3 text-sm text-muted-foreground">
-          You chose <span className="font-semibold text-foreground">{mine}</span>. Waiting for your
-          opponent…
-        </p>
-      )}
+        <div className="flex flex-1 flex-col items-center gap-1">
+          <span className="text-[9px] font-semibold uppercase tracking-wider text-white/45 sm:text-[10px]">
+            Hold shape
+          </span>
+          {btn(bySlot("balanced"))}
+        </div>
+        <div className="flex flex-[1.1] flex-col items-center gap-1">
+          <span className="text-[9px] font-semibold uppercase tracking-wider text-white/55 sm:text-[10px]">
+            Their goal →
+          </span>
+          {btn(bySlot("attack"))}
+        </div>
+      </div>
     </div>
   );
 }

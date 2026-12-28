@@ -36,6 +36,19 @@ export function auctionSideForDevice(room: AuctionSeatFields, device: string): A
   return (Object.keys(seats) as AuctionSide[]).find((s) => seats[s] === device) ?? null;
 }
 
+/** Map device to the side it plays in this fixture (2p head-to-head uses host/guest seats). */
+export function auctionPlayerSideForFixture(
+  room: AuctionSeatFields,
+  device: string,
+  homeSide: AuctionSide,
+  awaySide: AuctionSide,
+): AuctionSide | null {
+  return (
+    auctionSideForDevice(room, device) ??
+    (room.host_device === device ? homeSide : room.guest_device === device ? awaySide : null)
+  );
+}
+
 export function auctionSeatNames(room: AuctionSeatFields): Record<AuctionSide, string> {
   return {
     host: room.host_name,
