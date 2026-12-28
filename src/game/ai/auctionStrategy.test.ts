@@ -45,6 +45,19 @@ describe("auctionStrategy", () => {
     expect(bestPlacementSlot(gk.id, {})).toBe("GK");
   });
 
+  it("pays more for high-OVR lots as the XI fills in", () => {
+    const persona = aiAuctionPersona(7, "guest");
+    const ten = filledTen();
+    const open = SLOTS.find((s) => !ten[s.id])!.id;
+    const elite = Object.values(AUCTION_PLAYER_BY_ID).find(
+      (p) => p.ovr >= 90 && p.slotGroup === open,
+    )!;
+    expect(inPositionSlotsForLot(elite.id, ten).length).toBeGreaterThan(0);
+    const early = maxWillingBidEuros(elite, {}, 100, persona);
+    const late = maxWillingBidEuros(elite, ten, 100, persona);
+    expect(late).toBeGreaterThan(early);
+  });
+
   it("prefers bids that raise auction Team Rating more than raw OVR alone", () => {
     const persona = aiAuctionPersona(99, "guest");
     const linked = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.clubIds.length >= 2 && p.ovr >= 86)!;

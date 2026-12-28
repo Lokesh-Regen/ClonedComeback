@@ -1,5 +1,6 @@
 import {
   AUCTION_PLAYER_BY_ID,
+  auctionChemistry,
   auctionLotChemPreview,
   auctionStrengthOf,
   slotAccepts,
@@ -63,29 +64,36 @@ function slotFitScore(ap: AuctionPlayer, slot: SlotId): number {
 export type AuctionLotMarginal = {
   value: number;
   rating: number;
+  /** Lift to squad chemistry (0–100) when placed in `slot`. */
+  chem: number;
   slot: SlotId | null;
 };
 
 /** Best in-position slot and lift to auction Team Rating (OVR average + chem). */
 export function auctionLotMarginal(lotId: string, squad: Squad): AuctionLotMarginal {
   const ap = AUCTION_PLAYER_BY_ID[lotId];
-  if (!ap) return { value: 0, rating: 0, slot: null };
+  if (!ap) return { value: 0, rating: 0, chem: 0, slot: null };
   const legal = inPositionSlotsForLot(lotId, squad);
   const base = auctionStrengthOf(squad);
-  if (!legal.length) return { value: 0, rating: 0, slot: null };
+  const baseChem = auctionChemistry(squad).chemistry;
+  if (!legal.length) return { value: 0, rating: 0, chem: 0, slot: null };
 
-  let best: { value: number; rating: number; slot: SlotId; score: number } | null = null;
+  let best: { value: number; rating: number; chem: number; slot: SlotId; score: number } | null = null;
   for (const slot of legal) {
-    const next = auctionStrengthOf({ ...squad, [slot]: toPlayer(ap) });
+    const nextSquad = { ...squad, [slot]: toPlayer(ap) };
+    const next = auctionStrengthOf(nextSquad);
     const value = next.value - base.value;
     const rating = next.rating - base.rating;
+    const chem = auctionChemistry(nextSquad).chemistry - baseChem;
     const fit = slotFitScore(ap, slot);
-    const score = value * 10_000 + rating * 100 + fit;
+    const score = value * 10_000 + rating * 100 + chem * 80 + fit;
     if (!best || score > best.score) {
-      best = { value, rating, slot, score };
+      best = { value, rating, chem, slot, score };
     }
   }
-  return best ? { value: best.value, rating: best.rating, slot: best.slot } : { value: 0, rating: 0, slot: null };
+  return best
+    ? { value: best.value, rating: best.rating, chem: best.chem, slot: best.slot }
+    : { value: 0, rating: 0, chem: 0, slot: null };
 }
 
 /** Prefer authored slot when it is tied for best Team Rating lift. */
@@ -127,17 +135,30 @@ export function marginalLotStrengthGain(lotId: string, squad: Squad): number {
 /** Share of per-slot budget this lot may consume at most. */
 function lotBudgetShare(
   lot: AuctionPlayer,
-  marginal: Pick<AuctionLotMarginal, "value" | "rating">,
+  marginal: Pick<AuctionLotMarginal, "value" | "rating" | "chem">,
   roleEuros: number,
   needed: number,
 ): number {
   if (roleEuros >= 4) return 0.4;
+  if (marginal.chem >= 10 || marginal.value >= 0.038) return 0.38;
   if (marginal.rating >= 2 || marginal.value >= 0.032) return 0.34;
-  if (lot.ovr >= 90 && marginal.value >= 0.02) return 0.3;
+  if (lot.ovr >= 90 && (marginal.value >= 0.018 || marginal.chem >= 5)) return 0.32;
+  if (lot.ovr >= 88 && marginal.chem >= 4) return 0.28;
   if (lot.ovr >= 87 && marginal.value >= 0.015) return 0.22;
   if (needed >= 8) return 0.11;
   if (needed >= 5) return 0.16;
   return 0.2;
+}
+
+/** Extra €m for star cards when the lot clearly upgrades the XI (rating or chem). */
+function ovrBidPremium(lot: AuctionPlayer, marginal: Pick<AuctionLotMarginal, "value" | "chem">, filled: number): number {
+  if (marginal.value < 0.01 && marginal.chem < 3) return 0;
+  const depth = filled < 3 ? 0.35 : filled < 6 ? 0.65 : 1;
+  if (lot.ovr >= 92) return 4.5 * depth;
+  if (lot.ovr >= 90) return 3 * depth;
+  if (lot.ovr >= 88) return 1.6 * depth;
+  if (lot.ovr >= 86) return 0.6 * depth;
+  return 0;
 }
 
 function roleNeedBoost(lot: AuctionPlayer, squad: Squad): number {
@@ -167,22 +188,27 @@ export function maxWillingBidEuros(
 
   const preview = auctionLotChemPreview(lot, squad);
   const marginal = auctionLotMarginal(lot.id, squad);
-  const { value: gain, rating: ratingGain } = marginal;
+  const { value: gain, rating: ratingGain, chem: chemGain } = marginal;
   const roleEuros = roleNeedBoost(lot, squad);
-  if (gain < persona.minGain && needed > 2 && !preview.highlight.length && roleEuros < 3) {
+  const strongChem = preview.highlight.length > 0 || chemGain >= 4;
+  const starFit = lot.ovr >= 88 && (gain >= 0.012 || strongChem);
+  if (gain < persona.minGain && needed > 2 && !strongChem && roleEuros < 3 && !starFit) {
     return 0;
   }
-  if (needed >= 8 && gain < 0.016 && roleEuros < 4 && lot.ovr < 89) {
+  if (needed >= 8 && gain < 0.014 && roleEuros < 4 && lot.ovr < 88 && !strongChem) {
     return 0;
   }
 
   const topLink = preview.links[0]?.mult ?? 1;
-  const chemEuros = topLink >= 3 ? 2 : topLink >= 2 ? 1 : 0;
-  const ratingEuros = Math.max(0, ratingGain) * 1.6;
+  const linkEuros =
+    topLink >= 5 ? 4 : topLink >= 4 ? 3 : topLink >= 3 ? 2.2 : topLink >= 2 ? 1.2 : 0;
+  const chemEuros = Math.max(0, chemGain) * 0.42 + linkEuros;
+  const ratingEuros = Math.max(0, ratingGain) * 1.85;
   const filled = squadFillCount(squad);
-  const gainScale = 0.4 + 0.6 * Math.min(1, filled / 5);
-  const gainEuros = gain * 120 * gainScale;
-  let willing = (1.5 + ratingEuros + gainEuros + chemEuros + roleEuros) * persona.spend;
+  const gainScale = 0.45 + 0.55 * Math.min(1, filled / 5);
+  const gainEuros = gain * 135 * gainScale;
+  const ovrEuros = ovrBidPremium(lot, marginal, filled);
+  let willing = (1.5 + ratingEuros + gainEuros + chemEuros + ovrEuros + roleEuros) * persona.spend;
 
   const perSlot = budget / needed;
   const shareCap = perSlot * lotBudgetShare(lot, marginal, roleEuros, needed);
@@ -197,13 +223,15 @@ export function maxWillingBidEuros(
 export function pickBidRaise(
   highBid: number,
   cap: number,
-  marginal: Pick<AuctionLotMarginal, "value" | "rating">,
+  marginal: Pick<AuctionLotMarginal, "value" | "rating" | "chem">,
 ): 1 | 5 | 10 | null {
   const min = highBid + 1;
   if (min > cap) return null;
   const headroom = cap - min;
-  const hot = marginal.rating >= 2 || marginal.value >= 0.04;
-  const warm = marginal.rating >= 1 || marginal.value >= 0.02;
+  const hot =
+    marginal.rating >= 2 || marginal.value >= 0.04 || marginal.chem >= 12;
+  const warm =
+    marginal.rating >= 1 || marginal.value >= 0.02 || marginal.chem >= 6;
   if (hot && headroom >= 10 && min + 10 <= cap) return 10;
   if (warm && headroom >= 5 && min + 5 <= cap) return 5;
   return 1;
