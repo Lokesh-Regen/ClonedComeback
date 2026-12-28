@@ -1679,6 +1679,14 @@ function VersusMatchView({
       .catch(() => refreshHt());
   }, [auction, htHold, htView?.openedAt, roomId, generation, refreshHt]);
 
+  const htOpenedAt = htView?.openedAt ?? clientHtOpenedAt.current;
+  const htPickMs = htView?.pickMs ?? 10_000;
+  const htSecondsLeft =
+    htOpenedAt != null ? Math.ceil((htOpenedAt + htPickMs - Date.now()) / 1000) : 10;
+  const htLocked =
+    Boolean(htView?.locked) ||
+    (htOpenedAt != null && Date.now() >= htOpenedAt + htPickMs);
+
   useEffect(() => {
     if (!auction || !htLocked || htApplied.current) return;
     htApplied.current = true;
@@ -1781,17 +1789,6 @@ function VersusMatchView({
     () => (Object.values(mySquad) as Player[]).filter(Boolean),
     [mySquad],
   );
-
-  const htOpenedAt = htView?.openedAt ?? clientHtOpenedAt.current;
-  const htPickMs = htView?.pickMs ?? 10_000;
-  const htSecondsLeft =
-    htOpenedAt != null ? Math.ceil((htOpenedAt + htPickMs - Date.now()) / 1000) : 10;
-
-  const htLocked =
-    htView?.locked ||
-    (htOpenedAt !== null &&
-      Date.now() >= htOpenedAt + htPickMs &&
-      Boolean(htView?.mine));
 
   useAiHalftimeHost({
     room,

@@ -321,10 +321,8 @@ function CupMatchView({
   const htOpenedAt = htView?.openedAt ?? clientHtOpenedAt.current;
   const htPickMs = htView?.pickMs ?? 10_000;
   const htLocked =
-    htView?.locked ||
-    (htOpenedAt !== null &&
-      Date.now() >= htOpenedAt + htPickMs &&
-      Boolean(htView?.mine || !playing));
+    Boolean(htView?.locked) ||
+    (htOpenedAt != null && Date.now() >= htOpenedAt + htPickMs);
 
   useEffect(() => {
     if (!htLocked || htApplied.current) return;
