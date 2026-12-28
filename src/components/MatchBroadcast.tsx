@@ -15,7 +15,7 @@ import {
   type FilmTeam,
 } from "@/game/matchFilm";
 
-const PORTRAITS = new Map(
+export const PORTRAITS = new Map(
   AUCTION_MASTER_POOL.flatMap((p) => {
     const focus = PORTRAIT_FOCUS[p.careerProfileId];
     return focus ? [[p.name, { src: p.portraitAsset, focus }] as const] : [];

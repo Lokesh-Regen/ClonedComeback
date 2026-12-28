@@ -153,12 +153,15 @@ function Home() {
         <p aria-live="polite" className="min-h-6 text-base font-semibold text-foreground">
           {line}
         </p>
-        <div className="mt-4 grid w-full max-w-xl gap-3 sm:grid-cols-2">
-          <Link to="/play" className="btn-gold rounded-md px-6 py-4 font-display text-xl font-extrabold uppercase">
+        <div className="mt-4 grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-3">
+          <Link to="/play" className="btn-gold col-span-2 sm:col-span-1 rounded-md px-3 py-4 font-display text-xl font-extrabold uppercase">
             Make History
           </Link>
-          <Link to="/versus" className="btn-chalk rounded-md px-6 py-4 font-display text-xl font-extrabold uppercase">
+          <Link to="/versus" className="btn-chalk rounded-md px-3 py-4 font-display text-xl font-extrabold uppercase">
             Play vs Enemy
+          </Link>
+          <Link to="/rewind" className="btn-chalk rounded-md px-3 py-4 font-display text-xl font-extrabold uppercase">
+            Rewind 90
           </Link>
         </div>
         <nav className="mt-3 flex flex-wrap justify-center gap-x-6 text-[15px] font-semibold">

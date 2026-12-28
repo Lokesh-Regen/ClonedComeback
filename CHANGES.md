@@ -1,4 +1,4 @@
-# The Comeback: what changed (27 December 2026)
+# The Comeback: what changed (28 December 2026)
 
 ## How to use this copy
 
@@ -7,9 +7,20 @@
 3. Run `npm install`, then `npm run dev`.
 
 4. **Before you deploy, update the database once.** Open the Supabase SQL editor and run the contents of `drizzle/migrations/0005_auction_seats.sql`. It adds five columns to `mp_rooms` and changes no existing data. Without it, two-player rooms still work, but three- and four-player rooms refuse to open and say why.
+   For the new Rewind 90 mode, also run `drizzle/migrations/0006_rewind.sql` once. It adds one table, `mp_rewinds`, and touches nothing else. Without it, only Rewind 90 fails to open rooms.
 5. Deploy as usual. Players only see these changes after that.
 
 No packages were added.
+
+## New mode: Rewind 90
+
+- `/rewind`, linked from the home page and the versus menu. Two players replay one of 39 famous finals and semi-finals from 2000 to 2026.
+- Both pick a team; if they want the same one, a coin decides. Tactics and line-ups stay on the server until full time, so neither player can see the other's plan.
+- The match is simulated on the server from formation, style, line-up, tiredness and substitutions. Five changes each.
+- The weaker team gets part of the rating gap back, so both sides can win.
+- Rules are in `src/game/rewind/`, screens in `src/components/rewind/`, the "butterfly effect" stories in `src/game/rewind/butterfly.ts`.
+- Player ratings for the 2026 finals, Inter v Barcelona 2025 and Liverpool v Barcelona 2019 start from published match ratings. The others are estimates from what each player did in the match. `src/game/rewind/level.ts` turns that into the rating on screen and keeps stars at star level on a quiet night.
+- Classic, UCL and auction rules are unchanged. The pitch drawing they use moved to `src/components/pitchArt.ts`.
 
 ## Auction for 3 and 4 players
 

@@ -8,7 +8,7 @@ const ROWS = Array.from({ length: 12 }, (_, i) => [560 + i * 24 + i * i * 1.1, 4
  * The page behind every screen but home: the ground at night, seen from the opposite stand.
  * It holds no grass or markings, so the team sheet is the only pitch on screen.
  */
-export function StadiumBackdrop() {
+export function StadiumBackdrop({ lamps = true }: { lamps?: boolean }) {
   return (
     <div aria-hidden="true" className="stadium-night fixed inset-0 overflow-hidden">
       <svg viewBox="0 0 1200 900" preserveAspectRatio="xMidYMin slice" className="h-full w-full">
@@ -32,7 +32,7 @@ export function StadiumBackdrop() {
             />
           ))}
         </g>
-        {[1, -1].map((side) => (
+        {lamps && [1, -1].map((side) => (
           <g key={side} transform={side === 1 ? undefined : "matrix(-1 0 0 1 1200 0)"}>
             <path d="M95 96 245 72 470 820H-40Z" fill="url(#beam)" filter="url(#haze)" />
             <path d="M170 124V590" stroke="var(--pylon)" strokeWidth="9" />

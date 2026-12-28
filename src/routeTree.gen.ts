@@ -14,6 +14,7 @@ import { Route as HistoryRouteImport } from './routes/history'
 import { Route as HowToPlayRouteImport } from './routes/how-to-play'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as PlayRouteImport } from './routes/play'
+import { Route as RewindRouteImport } from './routes/rewind'
 import { Route as RivalsRouteImport } from './routes/rivals'
 import { Route as VersusRouteImport } from './routes/versus'
 import { Route as Char91DotmcpChar93ListToolsRouteImport } from './routes/[.mcp]/list-tools'
@@ -43,6 +44,11 @@ const McpRoute = McpRouteImport.update({
 const PlayRoute = PlayRouteImport.update({
   id: '/play',
   path: '/play',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RewindRoute = RewindRouteImport.update({
+  id: '/rewind',
+  path: '/rewind',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RivalsRoute = RivalsRouteImport.update({
@@ -80,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/how-to-play': typeof HowToPlayRoute
   '/mcp': typeof McpRoute
   '/play': typeof PlayRoute
+  '/rewind': typeof RewindRoute
   '/rivals': typeof RivalsRoute
   '/versus': typeof VersusRoute
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
@@ -92,6 +99,7 @@ export interface FileRoutesByTo {
   '/how-to-play': typeof HowToPlayRoute
   '/mcp': typeof McpRoute
   '/play': typeof PlayRoute
+  '/rewind': typeof RewindRoute
   '/rivals': typeof RivalsRoute
   '/versus': typeof VersusRoute
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
@@ -105,6 +113,7 @@ export interface FileRoutesById {
   '/how-to-play': typeof HowToPlayRoute
   '/mcp': typeof McpRoute
   '/play': typeof PlayRoute
+  '/rewind': typeof RewindRoute
   '/rivals': typeof RivalsRoute
   '/versus': typeof VersusRoute
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
@@ -119,6 +128,7 @@ export interface FileRouteTypes {
     | '/how-to-play'
     | '/mcp'
     | '/play'
+    | '/rewind'
     | '/rivals'
     | '/versus'
     | '/.mcp/list-tools'
@@ -131,6 +141,7 @@ export interface FileRouteTypes {
     | '/how-to-play'
     | '/mcp'
     | '/play'
+    | '/rewind'
     | '/rivals'
     | '/versus'
     | '/.mcp/list-tools'
@@ -143,6 +154,7 @@ export interface FileRouteTypes {
     | '/how-to-play'
     | '/mcp'
     | '/play'
+    | '/rewind'
     | '/rivals'
     | '/versus'
     | '/.mcp/list-tools'
@@ -156,6 +168,7 @@ export interface RootRouteChildren {
   HowToPlayRoute: typeof HowToPlayRoute
   McpRoute: typeof McpRoute
   PlayRoute: typeof PlayRoute
+  RewindRoute: typeof RewindRoute
   RivalsRoute: typeof RivalsRoute
   VersusRoute: typeof VersusRoute
   Char91DotmcpChar93ListToolsRoute: typeof Char91DotmcpChar93ListToolsRoute
@@ -198,6 +211,13 @@ declare module '@tanstack/react-router' {
       path: '/play'
       fullPath: '/play'
       preLoaderRoute: typeof PlayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rewind': {
+      id: '/rewind'
+      path: '/rewind'
+      fullPath: '/rewind'
+      preLoaderRoute: typeof RewindRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rivals': {
@@ -244,6 +264,7 @@ const rootRouteChildren: RootRouteChildren = {
   HowToPlayRoute: HowToPlayRoute,
   McpRoute: McpRoute,
   PlayRoute: PlayRoute,
+  RewindRoute: RewindRoute,
   RivalsRoute: RivalsRoute,
   VersusRoute: VersusRoute,
   Char91DotmcpChar93ListToolsRoute: Char91DotmcpChar93ListToolsRoute,

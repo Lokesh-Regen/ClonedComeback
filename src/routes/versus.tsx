@@ -578,7 +578,7 @@ function Menu({
           </button>
         </p>
 
-        <div className="glass-card mt-8 grid grid-cols-3 gap-1 rounded-lg p-1">
+        <div className="glass-card mt-8 grid grid-cols-4 gap-1 rounded-lg p-1">
           {(
             [
               ["classic", "Classic"],
@@ -597,6 +597,12 @@ function Menu({
               {label}
             </button>
           ))}
+          <Link
+            to="/rewind"
+            className="grid place-items-center rounded-md py-2.5 text-center text-xs font-bold uppercase tracking-[0.04em] text-muted-foreground transition-colors hover:text-gold"
+          >
+            Rewind 90
+          </Link>
         </div>
 
         {mode === "auction" && (

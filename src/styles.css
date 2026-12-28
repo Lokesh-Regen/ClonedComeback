@@ -425,10 +425,37 @@
   animation: siu 420ms var(--ease-out) backwards;
 }
 
+/* Rewind 90: both players wanted the same team. The coin lands on yours. */
+.toss-coin {
+  position: relative;
+  width: 11rem;
+  aspect-ratio: 1;
+  transform-style: preserve-3d;
+  animation: toss 2.3s cubic-bezier(0.3, 0.1, 0.25, 1) backwards;
+  & > span {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 6px solid var(--gold);
+    background: #10161b;
+    backface-visibility: hidden;
+  }
+  & > span + span { transform: rotateX(180deg); }
+}
+.toss-text { animation: rise 360ms 2.2s var(--ease-out) backwards; }
+@keyframes toss {
+  0% { transform: perspective(900px) translateY(30vh) rotateX(-1800deg); }
+  45% { transform: perspective(900px) translateY(-12vh) rotateX(-900deg); }
+  100% { transform: perspective(900px); }
+}
+
 /* Set from the device preference or the switch on the home screen. */
 html[data-motion="off"] {
   & :is(.animate-screen, .animate-pop, .animate-event, .animate-score) { animation-name: fadeFast; }
   & .draft-ball { transition: none; }
+  & :is(.toss-coin, .toss-text) { animation: none; }
   & :is(.moment-call, .moment-words, .siu-letter) { animation-name: fadeFast; animation-delay: 0ms !important; }
 }
 

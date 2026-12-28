@@ -572,6 +572,25 @@ export type Database = {
           },
         ]
       }
+      mp_rewinds: {
+        Row: {
+          code: string
+          state: Json
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          state: Json
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          state?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
       mp_auctions: {
         Row: {
           room_id: string
