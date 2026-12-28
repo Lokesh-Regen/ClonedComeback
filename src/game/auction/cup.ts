@@ -2,6 +2,7 @@ import type { Squad } from "@/game/engine";
 import { buildFilm } from "@/game/matchFilm";
 import { fromPerspective, seedFrom, type VersusResult } from "@/game/versus";
 import { auctionSeats, type AuctionSide } from "./seats";
+import { AUCTION_HT_PICK_MS } from "./simConstants";
 import { simulateAuctionMatch } from "./simulate";
 
 /**
@@ -91,7 +92,7 @@ export function buildCup(
       result,
       winner: level ? null : result.winner === "home" ? home : away,
       start: clock,
-      end: clock + film.end + CUP_HOLD_MS,
+      end: clock + film.end + CUP_HOLD_MS + AUCTION_HT_PICK_MS,
     };
     matches.push(match);
     clock = match.end + CUP_BREAK_MS;

@@ -12,3 +12,4 @@ export * from "./portraitFocus";
 export * from "./simConstants";
 export * from "./simulate";
 export * from "./auctionSim";
+export * from "./halftime";

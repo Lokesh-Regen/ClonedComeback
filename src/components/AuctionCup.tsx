@@ -15,10 +15,26 @@ import {
   type CupMatch,
   type CupPhase,
 } from "@/game/auction/cup";
-import { buildFilm } from "@/game/matchFilm";
+import { AuctionHalftimePicker } from "@/components/AuctionHalftimePicker";
+import { buildFilm, filmMsAtMinute } from "@/game/matchFilm";
+import {
+  cupMatchSeed,
+  defaultAuctionHalftime,
+  mergeHalftimeEvents,
+  simulateAuctionMatch,
+} from "@/game/auction";
 import { fromPerspective } from "@/game/versus";
 import { auctionSeatNames, roomAuctionPlayerCount } from "@/lib/auctionRoom";
-import { fetchAuctionSnapshot, restartAuction, type Room } from "@/lib/multiplayer";
+import {
+  fetchAuctionSnapshot,
+  getDeviceId,
+  halftimeChoose,
+  halftimeOpen,
+  halftimeSnapshot,
+  restartAuction,
+  type Room,
+} from "@/lib/multiplayer";
+import type { HalftimeView } from "@/lib/halftime.functions";
 
 type Names = Record<AuctionSide, string>;
 type Loaded = { state: AuctionState; side: AuctionSide; offset: number };
@@ -76,14 +92,32 @@ function CupRoom({
   const completedAt = state.completedAt!;
   const clock = useCallback(() => Date.now() + offset - completedAt, [offset, completedAt]);
 
-  const [phase, setPhase] = useState<CupPhase>(() => cupPhaseAt(cup, clock()));
+  const [resultOverrides, setResultOverrides] = useState<Record<number, import("@/game/versus").VersusResult>>({});
+  const displayCup = useMemo(() => {
+    const matches = cup.matches.map((m, i) => {
+      const result = resultOverrides[i] ?? m.result;
+      const level = result.home === result.away && !result.shootout;
+      return {
+        ...m,
+        result,
+        winner: level ? null : result.winner === "home" ? m.home : m.away,
+      };
+    });
+    const champion =
+      cup.format === "league"
+        ? cupTable(cup.draw, matches)[0]!.side
+        : matches[matches.length - 1]!.winner!;
+    return { ...cup, matches, champion };
+  }, [cup, resultOverrides]);
+
+  const [phase, setPhase] = useState<CupPhase>(() => cupPhaseAt(displayCup, clock()));
   useEffect(() => {
     const id = setInterval(() => {
-      const next = cupPhaseAt(cup, clock());
+      const next = cupPhaseAt(displayCup, clock());
       setPhase((p) => (JSON.stringify(p) === JSON.stringify(next) ? p : next));
     }, 100);
     return () => clearInterval(id);
-  }, [cup, clock]);
+  }, [displayCup, clock]);
 
   if (phase.type === "draw") {
     return (
@@ -117,19 +151,25 @@ function CupRoom({
     return (
       <CupMatchView
         key={phase.index}
-        cup={cup}
-        match={cup.matches[phase.index]!}
+        cup={displayCup}
+        match={displayCup.matches[phase.index]!}
+        matchIndex={phase.index}
+        room={room}
         names={names}
         me={side}
         state={state}
         clock={clock}
+        roomSeed={`${room.id}:${room.generation}`}
+        onResult={(index, result) =>
+          setResultOverrides((prev) => ({ ...prev, [index]: result }))
+        }
       />
     );
   }
 
   if (phase.type === "break") {
-    const match = cup.matches[phase.index]!;
-    const next = cup.matches[phase.index + 1]!;
+    const match = displayCup.matches[phase.index]!;
+    const next = displayCup.matches[phase.index + 1]!;
     return (
       <Shell>
         <div key={phase.index} className="animate-screen">
@@ -139,7 +179,7 @@ function CupRoom({
           </h1>
           <ResultCard match={match} names={names} />
           <div className="mt-6">
-            <Standings cup={cup} played={phase.index + 1} names={names} me={side} />
+            <Standings cup={displayCup} played={phase.index + 1} names={names} me={side} />
           </div>
           <Countdown
             label={`${next.label}: ${names[next.home]} v ${names[next.away]}`}
@@ -151,7 +191,9 @@ function CupRoom({
     );
   }
 
-  return <CupEnd room={room} cup={cup} state={state} names={names} me={side} onRestart={onRestart} />;
+  return (
+    <CupEnd room={room} cup={displayCup} state={state} names={names} me={side} onRestart={onRestart} />
+  );
 }
 
 function headline(match: CupMatch, names: Names, me: AuctionSide) {
@@ -172,20 +214,27 @@ const isOut = (cup: Cup, match: CupMatch, side: AuctionSide) =>
 function CupMatchView({
   cup,
   match,
+  matchIndex,
+  room,
+  roomSeed,
   names,
   me,
   state,
   clock,
+  onResult,
 }: {
   cup: Cup;
   match: CupMatch;
+  matchIndex: number;
+  room: Room;
+  roomSeed: string;
   names: Names;
   me: AuctionSide;
   state: AuctionState;
   clock: () => number;
+  onResult: (index: number, result: import("@/game/versus").VersusResult) => void;
 }) {
   const playing = match.home === me || match.away === me;
-  // Players see their own team in orange; spectators see the home team in orange.
   const view = match.away === me ? "away" : "home";
   const [ours, theirs] = view === "home" ? [match.home, match.away] : [match.away, match.home];
   const us = useMemo(() => ({ name: names[ours], squad: state.squads[ours] }), [names, ours, state]);
@@ -193,15 +242,76 @@ function CupMatchView({
     () => ({ name: names[theirs], squad: state.squads[theirs] }),
     [names, theirs, state],
   );
-  const events = useMemo(() => fromPerspective(match.result, view).events, [match, view]);
-  const film = useMemo(
-    () => buildFilm(events, matchMinutes(match.result), us, them),
-    [events, match, us, them],
-  );
-  const filmClock = useCallback(
-    () => Math.min(film.end, Math.max(0, clock() - match.start)),
-    [film, clock, match],
-  );
+  const [events, setEvents] = useState(() => fromPerspective(match.result, view).events);
+  useEffect(() => {
+    setEvents(fromPerspective(match.result, view).events);
+  }, [match.result, view]);
+  const total = matchMinutes(match.result);
+  const film = useMemo(() => buildFilm(events, total, us, them), [events, total, us, them]);
+  const htFilmMs = useMemo(() => filmMsAtMinute(film, 45), [film]);
+  const [htView, setHtView] = useState<HalftimeView | null>(null);
+  const [htHold, setHtHold] = useState(false);
+  const htOpened = useRef(false);
+  const htApplied = useRef(false);
+  const matchKey = `cup:${matchIndex}`;
+  const matchSeed = cupMatchSeed(roomSeed, matchIndex);
+
+  const filmClock = useCallback(() => {
+    let raw = Math.min(film.end, Math.max(0, clock() - match.start));
+    if (htHold) raw = Math.min(raw, htFilmMs);
+    return raw;
+  }, [film, clock, match, htHold, htFilmMs]);
+
+  useEffect(() => {
+    const tick = () => {
+      const ms = Math.min(film.end, Math.max(0, clock() - match.start));
+      if (ms >= htFilmMs && !htOpened.current) {
+        htOpened.current = true;
+        setHtHold(true);
+        void halftimeOpen(room.id, room.generation, matchKey, match.home, match.away)
+          .then(setHtView)
+          .catch(() => {});
+      }
+    };
+    const id = setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [clock, match, htFilmMs, room.id, room.generation, matchKey, match.home, match.away, film.end]);
+
+  useEffect(() => {
+    if (!htOpened.current) return;
+    const poll = () => {
+      void halftimeSnapshot(room.id, room.generation, matchKey, match.home, match.away)
+        .then(setHtView)
+        .catch(() => {});
+    };
+    poll();
+    const id = setInterval(poll, 500);
+    return () => clearInterval(id);
+  }, [room.id, room.generation, matchKey, match.home, match.away, htHold]);
+
+  useEffect(() => {
+    if (!htView?.locked || htApplied.current) return;
+    htApplied.current = true;
+    const homeSquad = state.squads[match.home];
+    const awaySquad = state.squads[match.away];
+    const preview = simulateAuctionMatch(homeSquad, awaySquad, matchSeed, {
+      allowDraw: match.stage === "league",
+      halftime: defaultAuctionHalftime(),
+    });
+    const resolved = simulateAuctionMatch(homeSquad, awaySquad, matchSeed, {
+      allowDraw: match.stage === "league",
+      halftime: { home: htView.home, away: htView.away },
+    });
+    const merged = { ...resolved, events: mergeHalftimeEvents(preview, resolved) };
+    onResult(matchIndex, merged);
+    setEvents(fromPerspective(merged, view).events);
+    setHtHold(false);
+  }, [htView, state.squads, match, matchSeed, matchIndex, onResult, view]);
+
+  const htSecondsLeft =
+    htView?.openedAt != null
+      ? Math.ceil((htView.openedAt + htView.pickMs - Date.now()) / 1000)
+      : 10;
 
   return (
     <Shell wide>
@@ -220,6 +330,25 @@ function CupMatchView({
         heading={(minute, ended) => `${match.label} · ${ended ? "Full time" : `${minute}'`}`}
         subline={() => `${us.name} vs ${them.name}`}
       />
+      {htHold && htView && (
+        <AuctionHalftimePicker
+          secondsLeft={htSecondsLeft}
+          mine={htView.mine}
+          opp={htView.opp}
+          locked={htView.locked}
+          canPick={playing}
+          onPick={(choice) => {
+            void halftimeChoose(
+              room.id,
+              room.generation,
+              matchKey,
+              match.home,
+              match.away,
+              choice,
+            ).then(setHtView);
+          }}
+        />
+      )}
     </Shell>
   );
 }

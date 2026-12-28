@@ -17,7 +17,13 @@ import {
   restartAuctionServer,
   startAuctionServer,
 } from "@/lib/auction.functions";
+import {
+  halftimeChooseServer,
+  halftimeOpenServer,
+  halftimeSnapshotServer,
+} from "@/lib/halftime.functions";
 import type { AuctionSide, AuctionState } from "@/game/auction";
+import type { AuctionHalftimeMood } from "@/game/auction/simConstants";
 
 export interface Room {
   id: string;
@@ -240,6 +246,43 @@ export const auctionTakeLot = (room: string, generation: number, slot: SlotId) =
   );
 
 /** The host opens a new auction for the same players after a league or knockout. */
+export async function halftimeOpen(
+  room: string,
+  generation: number,
+  matchKey: string,
+  homeSide: AuctionSide,
+  awaySide: AuctionSide,
+) {
+  return halftimeOpenServer({
+    data: { room, device: getDeviceId(), generation, matchKey, homeSide, awaySide },
+  });
+}
+
+export async function halftimeSnapshot(
+  room: string,
+  generation: number,
+  matchKey: string,
+  homeSide: AuctionSide,
+  awaySide: AuctionSide,
+) {
+  return halftimeSnapshotServer({
+    data: { room, device: getDeviceId(), generation, matchKey, homeSide, awaySide },
+  });
+}
+
+export async function halftimeChoose(
+  room: string,
+  generation: number,
+  matchKey: string,
+  homeSide: AuctionSide,
+  awaySide: AuctionSide,
+  choice: AuctionHalftimeMood,
+) {
+  return halftimeChooseServer({
+    data: { room, device: getDeviceId(), generation, matchKey, homeSide, awaySide, choice },
+  });
+}
+
 export async function restartAuction(room: Room): Promise<{ room?: Room; error?: string }> {
   const failure = "Could not start a new auction.";
   try {

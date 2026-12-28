@@ -8,14 +8,11 @@ Engine changes are gated behind `diagnostics.auction` on `simulateVersus` (see `
 - **SHO vs REF** on chances; **15-minute blocks** with per-block seeds.
 - **Trailing / red-card** chance modifiers (constants in `simConstants.ts`).
 - **Simulated penalties** use taker SHO vs keeper REF (not nationality `teamScore`).
-- Default **half-time mood: Balanced** until live pick UI sync lands.
+- **Half-time choice** (2p head-to-head and cup): 10s window, Attack / Balanced / Defend; synced via `mp_halftime` / local store (`0007_mp_halftime.sql`). Film pauses at 45′; second half re-simulated when both lock (or timeout → Balanced). Opponent choice hidden until lock.
 
-## Half-time choice (next: 2p + cup)
+## Database
 
-- 10s pick window; Attack / Balanced / Defend (see spec in chat / plan).
-- First half (blocks 0–2) must not depend on choices.
-- Sync via room-scoped storage (mirroring shootout), including cup `matchIndex`.
-- Cup schedule may need deferred result resolution once picks are live.
+Run once in Supabase: `drizzle/migrations/0007_mp_halftime.sql`.
 
 ## Calibration
 

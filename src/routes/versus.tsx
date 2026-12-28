@@ -4,7 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Flag } from "@/components/Flag";
 import { DraftProgress, TickerTape } from "@/components/Football";
 import { MatchBroadcast } from "@/components/MatchBroadcast";
-import { buildFilm } from "@/game/matchFilm";
+import { buildFilm, filmMsAtMinute } from "@/game/matchFilm";
+import { AuctionHalftimePicker } from "@/components/AuctionHalftimePicker";
+import { halftimeChoose, halftimeOpen, halftimeSnapshot } from "@/lib/multiplayer";
+import {
+  AUCTION_PLAYER_BY_ID,
+  auctionStrengthOf,
+  defaultAuctionHalftime,
+  mergeHalftimeEvents,
+  simulateAuctionMatch,
+  toPlayer,
+} from "@/game/auction";
+import type { HalftimeView } from "@/lib/halftime.functions";
 import { Pitch } from "@/components/Pitch";
 import { OpponentRibbon } from "@/components/OpponentRibbon";
 import { Button } from "@/components/ui/button";
@@ -83,13 +94,6 @@ import { MultiplayerAuction } from "@/components/MultiplayerAuction";
 import { AuctionCup } from "@/components/AuctionCup";
 import { LivePenaltyOverlay } from "@/components/LivePenaltyOverlay";
 import { tally as tallyShootout } from "@/game/shootout";
-import {
-  AUCTION_PLAYER_BY_ID,
-  auctionStrengthOf,
-  simulateAuctionMatch,
-  toPlayer,
-} from "@/game/auction";
-
 export const Route = createFileRoute("/versus")({
   head: () => ({
     meta: [
@@ -964,22 +968,27 @@ function DraftRoom({
   const squadsRef = useRef({ hostSquad, guestSquad });
   squadsRef.current = { hostSquad, guestSquad };
 
-  const versus = useMemo(() => {
+  const matchSeed = seedFrom(`${room.id}:${room.generation}`);
+  const [versusResolved, setVersusResolved] = useState<ReturnType<typeof simulateVersus> | null>(null);
+
+  const versusPreview = useMemo(() => {
     if (!draftKey) return null;
     const { hostSquad: h, guestSquad: g } = squadsRef.current;
     if (Object.keys(h).length !== 11 || Object.keys(g).length !== 11) return null;
-    // Seeded by the room id only, so both devices simulate the identical match.
-    // UCL mode feeds the hidden career-connection chemistry into the same
-    // 120-200 strength pipeline instead of nationality chemistry.
-    // Auction XI: Classic RNG with auction rating+chem strength values.
     if (auction) {
-      return simulateAuctionMatch(h, g, seedFrom(`${room.id}:${room.generation}`));
+      return simulateAuctionMatch(h, g, matchSeed, { halftime: defaultAuctionHalftime() });
     }
     const chems = ucl ? { home: uclStrengthOf(h).chem, away: uclStrengthOf(g).chem } : null;
-    return simulateVersus(h, g, seedFrom(`${room.id}:${room.generation}`), chems, {
+    return simulateVersus(h, g, matchSeed, chems, {
       interactivePenalties: true,
     });
-  }, [draftKey, room.id, room.generation, ucl, auction]);
+  }, [draftKey, room.id, room.generation, ucl, auction, matchSeed]);
+
+  const versus = versusResolved ?? versusPreview;
+
+  useEffect(() => {
+    setVersusResolved(null);
+  }, [matchSeed, draftKey]);
   const result = useMemo(() => (versus ? fromPerspective(versus, me) : null), [versus, me]);
   const displayResult = useMemo(() => {
     if (!result) return null;
@@ -1058,6 +1067,7 @@ function DraftRoom({
         myName={myName}
         oppName={oppName}
         ucl={ucl}
+        auction={auction}
         me={me}
         mpSide={mpSide}
         roomId={room.id}
@@ -1065,7 +1075,11 @@ function DraftRoom({
         device={device}
         mySquad={mySquad}
         oppSquad={oppSquad}
+        simHomeSquad={hostSquad}
+        simAwaySquad={guestSquad}
+        matchSeed={matchSeed}
         needsInteractiveShootout={Boolean(versus.needsInteractiveShootout)}
+        onVersusResolved={auction ? setVersusResolved : undefined}
         onDone={() => setStage(versus.needsInteractiveShootout ? "shootout" : "end")}
       />
     );
@@ -1438,6 +1452,7 @@ function VersusMatchView({
   myName,
   oppName,
   ucl = false,
+  auction = false,
   me,
   mpSide,
   roomId,
@@ -1445,7 +1460,11 @@ function VersusMatchView({
   device,
   mySquad,
   oppSquad,
+  simHomeSquad,
+  simAwaySquad,
+  matchSeed,
   needsInteractiveShootout = false,
+  onVersusResolved,
   onDone,
 }: {
   result: MatchResult;
@@ -1453,6 +1472,7 @@ function VersusMatchView({
   myName: string;
   oppName: string;
   ucl?: boolean;
+  auction?: boolean;
   me: Side;
   mpSide: "host" | "guest";
   roomId: string;
@@ -1460,26 +1480,92 @@ function VersusMatchView({
   device: string;
   mySquad: Squad;
   oppSquad: Squad;
+  simHomeSquad: Squad;
+  simAwaySquad: Squad;
+  matchSeed: number;
   needsInteractiveShootout?: boolean;
+  onVersusResolved?: (v: import("@/game/versus").VersusResult) => void;
   onDone: () => void;
 }) {
   const [events, setEvents] = useState(result.events);
+  useEffect(() => {
+    setEvents(result.events);
+  }, [result]);
   const [activePen, setActivePen] = useState<number | null>(null);
+  const [htView, setHtView] = useState<HalftimeView | null>(null);
+  const [htHold, setHtHold] = useState(false);
+  const htOpened = useRef(false);
+  const htApplied = useRef(false);
 
   const total = result.extraTime || result.shootout || needsInteractiveShootout ? 120 : 90;
   const us = useMemo(() => ({ name: myName, squad: mySquad }), [myName, mySquad]);
   const them = useMemo(() => ({ name: oppName, squad: oppSquad }), [oppName, oppSquad]);
   const film = useMemo(() => buildFilm(events, total, us, them), [events, total, us, them]);
+  const htFilmMs = useMemo(() => filmMsAtMinute(film, 45), [film]);
 
   // Both devices play the film from the shared kickoff. A penalty holds it until the kick is
   // settled, then play resumes from that kick.
   const [start] = useState(() => (kickoffAt > 0 ? kickoffAt : Date.now()));
   const heldMs = useRef(0);
   const clock = useCallback(() => {
-    const t = Math.max(0, Date.now() - start - heldMs.current);
+    const raw = Math.max(0, Date.now() - start - heldMs.current);
+  const t = htHold ? Math.min(raw, htFilmMs) : raw;
     const stop = film.beats.find((b) => b.index === activePen || b.moment.type === "pen-award");
     return Math.min(t, film.end, stop ? stop.start : Infinity);
-  }, [film, activePen, start]);
+  }, [film, activePen, start, htHold, htFilmMs]);
+
+  useEffect(() => {
+    htOpened.current = false;
+    htApplied.current = false;
+    setHtHold(false);
+    setHtView(null);
+  }, [matchSeed, auction]);
+
+  useEffect(() => {
+    if (!auction) return;
+    const tick = () => {
+      const ms = Math.max(0, Date.now() - start - heldMs.current);
+      if (ms >= htFilmMs && !htOpened.current) {
+        htOpened.current = true;
+        setHtHold(true);
+        void halftimeOpen(roomId, generation, "h2h", "host", "guest").then(setHtView).catch(() => {});
+      }
+    };
+    const id = setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [auction, start, htFilmMs, roomId, generation]);
+
+  useEffect(() => {
+    if (!auction || !htOpened.current) return;
+    const poll = () => {
+      void halftimeSnapshot(roomId, generation, "h2h", "host", "guest")
+        .then(setHtView)
+        .catch(() => {});
+    };
+    poll();
+    const id = setInterval(poll, 500);
+    return () => clearInterval(id);
+  }, [auction, roomId, generation, htHold]);
+
+  useEffect(() => {
+    if (!auction || !htView?.locked || htApplied.current) return;
+    htApplied.current = true;
+    const preview = simulateAuctionMatch(simHomeSquad, simAwaySquad, matchSeed, {
+      halftime: defaultAuctionHalftime(),
+    });
+    const resolved = simulateAuctionMatch(simHomeSquad, simAwaySquad, matchSeed, {
+      halftime: { home: htView.home, away: htView.away },
+    });
+    const merged = { ...resolved, events: mergeHalftimeEvents(preview, resolved) };
+    onVersusResolved?.(merged);
+    const next = fromPerspective(merged, me);
+    setEvents(next.events);
+    const extra = merged.extraTime || merged.shootout ? 120 : 90;
+    if (extra !== total) {
+      /* total derived from result prop on next parent render */
+    }
+    setHtHold(false);
+  }, [auction, htView, simHomeSquad, simAwaySquad, matchSeed, onVersusResolved, me, total]);
 
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
@@ -1555,6 +1641,11 @@ function VersusMatchView({
     [mySquad],
   );
 
+  const htSecondsLeft =
+    htView?.openedAt != null
+      ? Math.ceil((htView.openedAt + htView.pickMs - Date.now()) / 1000)
+      : 10;
+
   return (
     <div>
       <Shell ucl={ucl} wide>
@@ -1567,6 +1658,18 @@ function VersusMatchView({
           heading={(minute, ended) => (ended ? "Full Time" : `Live · ${minute}'`)}
           subline={() => `${myName} vs ${oppName}`}
         />
+        {auction && htHold && htView && (
+          <AuctionHalftimePicker
+            secondsLeft={htSecondsLeft}
+            mine={htView.mine}
+            opp={htView.opp}
+            locked={htView.locked}
+            canPick={mpSide === "host" || mpSide === "guest"}
+            onPick={(choice) => {
+              void halftimeChoose(roomId, generation, "h2h", "host", "guest", choice).then(setHtView);
+            }}
+          />
+        )}
       </Shell>
       {penEvent && activePen !== null && (
         <LivePenaltyOverlay

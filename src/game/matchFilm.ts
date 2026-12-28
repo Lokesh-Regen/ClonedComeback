@@ -223,6 +223,15 @@ export function buildFilm(
 export const beatAt = (film: Film, ms: number): Beat | null =>
   film.beats.find((b) => ms >= b.start && ms < b.end) ?? null;
 
+/** Film milliseconds when the clock reaches this match minute (open-play runs). */
+export function filmMsAtMinute(film: Film, target: number): number {
+  if (target <= 0) return 0;
+  if (target >= film.total) return film.end;
+  const run = film.runs.find((r) => r.from < target && r.to >= target);
+  if (run) return run.start + (target - run.from) * MS_PER_MINUTE;
+  return film.end;
+}
+
 export function minuteAt(film: Film, ms: number): number {
   const beat = beatAt(film, ms);
   if (beat) return beat.minute;

@@ -22,10 +22,12 @@ import {
   createAuctionState,
   stepAuction,
   AUCTION_PLAYER_BY_ID,
+  lockedHalftime,
   type AuctionAction,
   type AuctionSide,
   type AuctionState,
 } from "@/game/auction";
+import { AUCTION_HT_PICK_MS, type AuctionHalftimeMood } from "@/game/auction/simConstants";
 import {
   auctionLobbyFull,
   auctionSideForDevice,
@@ -158,6 +160,23 @@ type Store = {
   livePenalties: LocalLivePenalty[];
   livePenaltyChoices: LocalLivePenaltyChoice[];
   auctions: LocalAuction[];
+  halftimes: LocalHalftime[];
+  halftimeChoices: LocalHalftimeChoice[];
+};
+
+type LocalHalftime = {
+  room_id: string;
+  generation: number;
+  match_key: string;
+  opened_at: number | null;
+};
+
+type LocalHalftimeChoice = {
+  room_id: string;
+  generation: number;
+  match_key: string;
+  side: AuctionSide;
+  choice: "attack" | "balanced" | "defend";
 };
 
 const empty = (): Store => ({
@@ -170,6 +189,8 @@ const empty = (): Store => ({
   livePenalties: [],
   livePenaltyChoices: [],
   auctions: [],
+  halftimes: [],
+  halftimeChoices: [],
 });
 
 function storePath() {
@@ -1077,4 +1098,119 @@ export function localLeaveCup(roomId: string, device: string) {
     save(store);
   }
   return { status: "ok" as const, room };
+}
+
+function localHalftimeView(
+  store: Store,
+  room: LocalRoom,
+  matchKey: string,
+  homeSide: AuctionSide,
+  awaySide: AuctionSide,
+  playerSide: AuctionSide | null,
+) {
+  const row = store.halftimes.find(
+    (h) => h.room_id === room.id && h.generation === room.generation && h.match_key === matchKey,
+  );
+  const choices = store.halftimeChoices.filter(
+    (c) =>
+      c.room_id === room.id && c.generation === room.generation && c.match_key === matchKey,
+  );
+  const map: Partial<Record<AuctionSide, AuctionHalftimeMood>> = {};
+  for (const c of choices) map[c.side] = c.choice;
+  const openedAt = row?.opened_at ?? null;
+  const { locked, home, away } = lockedHalftime(
+    openedAt,
+    Date.now(),
+    map[homeSide],
+    map[awaySide],
+    AUCTION_HT_PICK_MS,
+  );
+  const mine = playerSide ? (map[playerSide] ?? null) : null;
+  const oppSide = playerSide === homeSide ? awaySide : playerSide === awaySide ? homeSide : null;
+  return {
+    status: "ok" as const,
+    openedAt,
+    mine,
+    opp: locked && oppSide ? (map[oppSide] ?? null) : null,
+    locked,
+    home,
+    away,
+    pickMs: AUCTION_HT_PICK_MS,
+  };
+}
+
+export function localHalftimeSnapshot(input: {
+  room: string;
+  device: string;
+  generation: number;
+  matchKey: string;
+  homeSide: AuctionSide;
+  awaySide: AuctionSide;
+  open: boolean;
+}) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === input.room);
+  if (!room || room.generation !== input.generation) throw new Error("Not in this room.");
+  let row = store.halftimes.find(
+    (h) =>
+      h.room_id === input.room &&
+      h.generation === input.generation &&
+      h.match_key === input.matchKey,
+  );
+  if (!row) {
+    row = {
+      room_id: input.room,
+      generation: input.generation,
+      match_key: input.matchKey,
+      opened_at: input.open ? Date.now() : null,
+    };
+    store.halftimes.push(row);
+  } else if (input.open && row.opened_at === null) row.opened_at = Date.now();
+  save(store);
+  const playerSide = auctionSideForDevice(room, input.device);
+  return localHalftimeView(
+    store,
+    room,
+    input.matchKey,
+    input.homeSide,
+    input.awaySide,
+    playerSide,
+  );
+}
+
+export function localHalftimeChoose(
+  roomId: string,
+  device: string,
+  generation: number,
+  matchKey: string,
+  choice: AuctionHalftimeMood,
+  homeSide: AuctionSide = "host",
+  awaySide: AuctionSide = "guest",
+) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room || room.generation !== generation) throw new Error("Stale match.");
+  const playerSide = auctionSideForDevice(room, device);
+  if (!playerSide) throw new Error("Not in this auction.");
+  if (playerSide !== homeSide && playerSide !== awaySide) {
+    throw new Error("You are not in this fixture.");
+  }
+  store.halftimeChoices = store.halftimeChoices.filter(
+    (c) =>
+      !(
+        c.room_id === roomId &&
+        c.generation === generation &&
+        c.match_key === matchKey &&
+        c.side === playerSide
+      ),
+  );
+  store.halftimeChoices.push({
+    room_id: roomId,
+    generation,
+    match_key: matchKey,
+    side: playerSide,
+    choice,
+  });
+  save(store);
+  return localHalftimeView(store, room, matchKey, homeSide, awaySide, playerSide);
 }

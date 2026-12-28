@@ -14,7 +14,7 @@ No packages were added.
 
 ## Auction XI engine (Dec 28)
 
-- Match simulation for Auction only: card-stat team rating, 15-minute blocks, SHO vs REF chances, auction penalties (`diagnostics.auction` on `simulateVersus`). See [docs/AUCTION_XI_SIM_UPGRADE.md](docs/AUCTION_XI_SIM_UPGRADE.md). Half-time Attack/Balanced/Defend UI sync is next; defaults to Balanced.
+- Match simulation for Auction only: card-stat team rating, 15-minute blocks, SHO vs REF chances, auction penalties, half-time picks (`diagnostics.auction`). See [docs/AUCTION_XI_SIM_UPGRADE.md](docs/AUCTION_XI_SIM_UPGRADE.md). Run `drizzle/migrations/0007_mp_halftime.sql` in Supabase for online half-time sync.
 
 ## New mode: Rewind 90
 
