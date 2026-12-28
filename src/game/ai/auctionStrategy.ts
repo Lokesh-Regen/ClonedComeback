@@ -10,10 +10,18 @@ import { SLOTS, type SlotId, type Squad } from "@/game/engine";
 import { aiPickFromSeed } from "@/game/ai/choices";
 
 const XI = 11;
-/** €m kept for each empty slot after winning this lot. */
-const MIN_RESERVE_PER_EMPTY = 7;
-/** Max single-lot spend even for elite targets. */
-const HARD_LOT_CAP = 26;
+/** €m kept for each empty slot after winning this lot (ramps up early auction). */
+function reservePerEmptySlot(needed: number): number {
+  if (needed >= 10) return 9;
+  if (needed >= 7) return 8;
+  return 7;
+}
+/** Max single-lot spend; tighter while the XI is still mostly empty. */
+function lotHardCap(needed: number, lotOvr: number): number {
+  const base = needed >= 9 ? 12 : needed >= 7 ? 16 : needed >= 5 ? 20 : 26;
+  if (lotOvr >= 91 && needed <= 6) return Math.max(base, 22);
+  return base;
+}
 
 export type AiAuctionPersona = {
   spend: number;
@@ -116,6 +124,22 @@ export function marginalLotStrengthGain(lotId: string, squad: Squad): number {
   return auctionLotMarginal(lotId, squad).value;
 }
 
+/** Share of per-slot budget this lot may consume at most. */
+function lotBudgetShare(
+  lot: AuctionPlayer,
+  marginal: Pick<AuctionLotMarginal, "value" | "rating">,
+  roleEuros: number,
+  needed: number,
+): number {
+  if (roleEuros >= 4) return 0.4;
+  if (marginal.rating >= 2 || marginal.value >= 0.032) return 0.34;
+  if (lot.ovr >= 90 && marginal.value >= 0.02) return 0.3;
+  if (lot.ovr >= 87 && marginal.value >= 0.015) return 0.22;
+  if (needed >= 8) return 0.11;
+  if (needed >= 5) return 0.16;
+  return 0.2;
+}
+
 function roleNeedBoost(lot: AuctionPlayer, squad: Squad): number {
   const emptyIds = SLOTS.filter((s) => !squad[s.id]).map((s) => s.id);
   if (emptyIds.includes("GK") && lot.positions.includes("GK")) return 5;
@@ -144,22 +168,29 @@ export function maxWillingBidEuros(
   const preview = auctionLotChemPreview(lot, squad);
   const marginal = auctionLotMarginal(lot.id, squad);
   const { value: gain, rating: ratingGain } = marginal;
-  if (gain < persona.minGain && needed > 2 && !preview.highlight.length && roleNeedBoost(lot, squad) < 3) {
+  const roleEuros = roleNeedBoost(lot, squad);
+  if (gain < persona.minGain && needed > 2 && !preview.highlight.length && roleEuros < 3) {
+    return 0;
+  }
+  if (needed >= 8 && gain < 0.016 && roleEuros < 4 && lot.ovr < 89) {
     return 0;
   }
 
   const topLink = preview.links[0]?.mult ?? 1;
   const chemEuros = topLink >= 3 ? 2 : topLink >= 2 ? 1 : 0;
-  const ratingEuros = Math.max(0, ratingGain) * 2.2;
-  const gainEuros = gain * 160;
-  const roleEuros = roleNeedBoost(lot, squad);
+  const ratingEuros = Math.max(0, ratingGain) * 1.6;
+  const filled = squadFillCount(squad);
+  const gainScale = 0.4 + 0.6 * Math.min(1, filled / 5);
+  const gainEuros = gain * 120 * gainScale;
+  let willing = (1.5 + ratingEuros + gainEuros + chemEuros + roleEuros) * persona.spend;
 
-  let willing = (2 + ratingEuros + gainEuros + chemEuros + roleEuros) * persona.spend;
-  if (needed > 8) willing *= 0.65;
-  else if (needed > 5) willing *= 0.82;
+  const perSlot = budget / needed;
+  const shareCap = perSlot * lotBudgetShare(lot, marginal, roleEuros, needed);
+  willing = Math.min(willing, shareCap + roleEuros * 0.5);
 
-  willing = Math.min(willing, HARD_LOT_CAP);
-  const affordable = Math.max(0, budget - (needed - 1) * MIN_RESERVE_PER_EMPTY);
+  willing = Math.min(willing, lotHardCap(needed, lot.ovr));
+  const reserve = reservePerEmptySlot(needed);
+  const affordable = Math.max(0, budget - (needed - 1) * reserve);
   return Math.floor(Math.min(willing, affordable));
 }
 

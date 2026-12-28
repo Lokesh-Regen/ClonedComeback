@@ -8,6 +8,7 @@ import {
   isAiDevice,
   isLegacyAiManagerLabel,
   pickAiManagerName,
+  pickAnotherAiManagerName,
 } from "@/lib/aiOpponent";
 
 describe("aiOpponent", () => {
@@ -32,6 +33,21 @@ describe("aiOpponent", () => {
     });
     expect(fixed.guest_name).toMatch(/^AI-/);
     expect(fixed.guest_name).not.toBe("AI Manager");
+  });
+
+  it("pickAnother avoids the current name when possible", () => {
+    const room = {
+      host_device: "h",
+      host_name: "Host",
+      guest_device: aiDeviceForSeat("guest"),
+      guest_name: "AI-Mou",
+      seat2_device: null,
+      seat2_name: null,
+      seat3_device: null,
+      seat3_name: null,
+    };
+    const next = pickAnotherAiManagerName(room, "guest", () => 0);
+    expect(next).not.toBe("AI-Mou");
   });
 
   it("assigns random manager personas without repeating in one room", () => {

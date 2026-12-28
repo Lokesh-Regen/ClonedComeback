@@ -38,6 +38,7 @@ import {
   aiDeviceForSeat,
   ensureAiManagerDisplayNames,
   pickAiManagerName,
+  pickAnotherAiManagerName,
   isAiDevice,
   canAddAiToSeat,
   type GuestSeat,
@@ -376,6 +377,25 @@ export function localFillWithAi(roomId: string, hostDevice: string, seat: GuestS
   room.updated_at = now();
   const fixed = ensureAiManagerDisplayNames(room);
   Object.assign(room, fixed);
+  save(store);
+  return { status: "ok" as const, room };
+}
+
+export function localRerollAiManager(roomId: string, hostDevice: string, seat: GuestSeat) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room || room.host_device !== hostDevice) {
+    return { status: "error" as const, message: "Only the host can change AI managers." };
+  }
+  if (room.status !== "lobby") {
+    return { status: "error" as const, message: "You can only change AI managers before the game starts." };
+  }
+  const dev = room[`${seat}_device`];
+  if (!dev || !isAiDevice(dev)) {
+    return { status: "error" as const, message: "That seat is not an AI manager." };
+  }
+  room[`${seat}_name`] = pickAnotherAiManagerName(room, seat);
+  room.updated_at = now();
   save(store);
   return { status: "ok" as const, room };
 }

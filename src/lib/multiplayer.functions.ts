@@ -9,6 +9,7 @@ import {
   aiDeviceForSeat,
   ensureAiManagerDisplayNames,
   pickAiManagerName,
+  pickAnotherAiManagerName,
   canAddAiToSeat,
   isAiDevice,
   type GuestSeat,
@@ -21,6 +22,7 @@ import {
   localGetShootout,
   localJoinRoom,
   localFillWithAi,
+  localRerollAiManager,
   localLeaveCup,
   localPickGeneration,
   localRecordGeneration,
@@ -205,6 +207,39 @@ export const fillWithAiServer = createServerFn({ method: "POST" })
     if (error || !updated) return { status: "error", message: "Unable to add AI opponents." };
     const roomOut = await persistAiManagerNames(client, updated);
     return { status: "ok", room: roomOut };
+  });
+
+export const rerollAiManagerServer = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z.object({ room: roomId, device: deviceId, seat: guestSeat }).parse(data),
+  )
+  .handler(async ({ data }) => {
+    const seat = data.seat as GuestSeat;
+    if (useLocalMultiplayer()) {
+      return localRerollAiManager(data.room, data.device, seat);
+    }
+    const client = await admin();
+    const { data: room } = await client.from("mp_rooms").select("*").eq("id", data.room).maybeSingle();
+    if (!room || room.host_device !== data.device) {
+      return { status: "error", message: "Only the host can change AI managers." };
+    }
+    if (room.status !== "lobby") {
+      return { status: "error", message: "You can only change AI managers before the game starts." };
+    }
+    const dev = room[`${seat}_device` as keyof typeof room] as string | null;
+    if (!dev || !isAiDevice(dev)) {
+      return { status: "error", message: "That seat is not an AI manager." };
+    }
+    const nextName = pickAnotherAiManagerName(room, seat);
+    const { data: updated, error } = await client
+      .from("mp_rooms")
+      .update({ [`${seat}_name`]: nextName })
+      .eq("id", room.id)
+      .eq("status", "lobby")
+      .select("*")
+      .maybeSingle();
+    if (error || !updated) return { status: "error", message: "Unable to change AI manager." };
+    return { status: "ok", room: updated };
   });
 
 export const joinRoomServer = createServerFn({ method: "POST" })

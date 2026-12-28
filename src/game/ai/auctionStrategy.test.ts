@@ -12,6 +12,22 @@ import {
 import { SLOTS } from "@/game/engine";
 
 describe("auctionStrategy", () => {
+  it("keeps opening bids conservative on depth players", () => {
+    const persona = aiAuctionPersona(42, "guest");
+    const lot = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.ovr >= 86 && p.ovr <= 88)!;
+    const empty = maxWillingBidEuros(lot, {}, 100, persona);
+    expect(empty).toBeLessThanOrEqual(14);
+  });
+
+  it("pays more for an early keeper need than a non-essential lot", () => {
+    const persona = aiAuctionPersona(42, "guest");
+    const gk = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.slotGroup === "GK" && p.ovr >= 84)!;
+    const st = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.slotGroup === "ST" && p.ovr >= 86)!;
+    expect(maxWillingBidEuros(gk, {}, 100, persona)).toBeGreaterThan(
+      maxWillingBidEuros(st, {}, 100, persona),
+    );
+  });
+
   it("caps spend when many slots remain", () => {
     const persona = aiAuctionPersona(42, "guest");
     const lot = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.ovr >= 90)!;

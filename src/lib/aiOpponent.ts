@@ -77,6 +77,28 @@ export function pickAiManagerName(
   return pool[i]!;
 }
 
+/** Different persona for one AI seat (excludes current name and other seats when possible). */
+export function pickAnotherAiManagerName(
+  room: AuctionSeatFields,
+  seat: GuestSeat,
+  rng: () => number = Math.random,
+): string {
+  const current = room[`${seat}_name`];
+  const taken = aiManagerNamesInUse(room);
+  if (current) taken.add(current);
+  const available = AI_MANAGER_NAMES.filter((n) => !taken.has(n));
+  if (available.length) {
+    const i = Math.floor(rng() * available.length) % available.length;
+    return available[i]!;
+  }
+  const alt = AI_MANAGER_NAMES.filter((n) => n !== current);
+  if (alt.length) {
+    const i = Math.floor(rng() * alt.length) % alt.length;
+    return alt[i]!;
+  }
+  return current ?? AI_MANAGER_NAMES[0];
+}
+
 function deterministicAiName(roomKey: string, seat: GuestSeat, taken: Set<string>): string {
   const pool = AI_MANAGER_NAMES.filter((n) => !taken.has(n));
   const choices = pool.length ? pool : [...AI_MANAGER_NAMES];

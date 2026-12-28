@@ -9,6 +9,7 @@ import {
   submitPickServer,
   rematchServer,
   fillWithAiServer,
+  rerollAiManagerServer,
 } from "@/lib/multiplayer.functions";
 import {
   auctionBidServer,
@@ -145,6 +146,22 @@ export async function fillWithAi(
     return { error: "Could not add AI opponents." };
   }
   if (res.status !== "ok" || !res.room) return { error: res.message ?? "Could not add AI opponents." };
+  return { room: normalize(res.room) };
+}
+
+export async function rerollAiManager(
+  roomId: string,
+  seat: "guest" | "seat2" | "seat3",
+): Promise<{ room?: Room; error?: string }> {
+  let res: RpcResult;
+  try {
+    res = (await rerollAiManagerServer({
+      data: { room: roomId, device: getDeviceId(), seat },
+    })) as unknown as RpcResult;
+  } catch {
+    return { error: "Could not change AI manager." };
+  }
+  if (res.status !== "ok" || !res.room) return { error: res.message ?? "Could not change AI manager." };
   return { room: normalize(res.room) };
 }
 

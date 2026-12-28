@@ -1,6 +1,7 @@
 import { commentary, matchStats, timelineItems, type TeamStats } from "@/game/matchStats";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { Flag } from "@/components/Flag";
 import { DraftProgress, TickerTape } from "@/components/Football";
 import { MatchBroadcast } from "@/components/MatchBroadcast";
@@ -66,6 +67,7 @@ import {
 import {
   auctionLobbyFull,
   auctionLobbyPlayerCount,
+  auctionSeatDevices,
   auctionSeatNames,
   auctionSideForDevice,
   isCupRoom,
@@ -74,6 +76,7 @@ import {
 import {
   createRoom,
   fillWithAi,
+  rerollAiManager,
   fetchPicks,
   fetchRoom,
   fetchSnapshot,
@@ -362,6 +365,15 @@ function Versus() {
         onAddAiSeat={async (seat) => {
           setError(null);
           const res = await fillWithAi(room.id, seat);
+          if (res.error) {
+            setError(res.error);
+            return;
+          }
+          if (res.room) setRoom(res.room);
+        }}
+        onRerollAiSeat={async (seat) => {
+          setError(null);
+          const res = await rerollAiManager(room.id, seat);
           if (res.error) {
             setError(res.error);
             return;
@@ -720,6 +732,7 @@ function Lobby({
   onStart,
   onLeave,
   onAddAiSeat,
+  onRerollAiSeat,
 }: {
   room: Room;
   isHost: boolean;
@@ -727,6 +740,7 @@ function Lobby({
   onStart: () => Promise<void>;
   onLeave: () => void;
   onAddAiSeat: (seat: GuestSeat) => Promise<void>;
+  onRerollAiSeat: (seat: GuestSeat) => Promise<void>;
 }) {
   const [copied, setCopied] = useState(false);
   const auction = room.mode === "auction";
@@ -792,6 +806,7 @@ function Lobby({
             label={auction ? `Waiting for player 2 of ${need}…` : "Waiting for opponent…"}
             isHost={isHost}
             onAddAi={() => onAddAiSeat("guest")}
+            onRerollAi={() => onRerollAiSeat("guest")}
           />
           {auction && need >= 3 && (
             <LobbyGuestSeat
@@ -801,6 +816,7 @@ function Lobby({
               label={`Waiting for player 3 of ${need}…`}
               isHost={isHost}
               onAddAi={() => onAddAiSeat("seat2")}
+              onRerollAi={() => onRerollAiSeat("seat2")}
             />
           )}
           {auction && need >= 4 && (
@@ -811,6 +827,7 @@ function Lobby({
               label={`Waiting for player 4 of ${need}…`}
               isHost={isHost}
               onAddAi={() => onAddAiSeat("seat3")}
+              onRerollAi={() => onRerollAiSeat("seat3")}
             />
           )}
         </div>
@@ -862,6 +879,7 @@ function LobbyGuestSeat({
   label,
   isHost,
   onAddAi,
+  onRerollAi,
 }: {
   room: Room;
   seat: GuestSeat;
@@ -869,8 +887,18 @@ function LobbyGuestSeat({
   label: string;
   isHost: boolean;
   onAddAi: () => void;
+  onRerollAi: () => void;
 }) {
-  if (name) return <LobbyRow name={name} ready />;
+  const aiSeat = isAiDevice(auctionSeatDevices(room)[seat]);
+  if (name) {
+    return (
+      <LobbyRow
+        name={name}
+        ready
+        onRerollAi={isHost && aiSeat && room.status === "lobby" ? onRerollAi : undefined}
+      />
+    );
+  }
   if (isHost && canAddAiToSeat(room, seat)) {
     return (
       <div className="glass-card flex items-center gap-3 rounded-lg px-4 py-4">
@@ -889,11 +917,30 @@ function LobbyGuestSeat({
   return <LobbyWaiting label={label} />;
 }
 
-function LobbyRow({ name, ready }: { name: string; ready: boolean }) {
+function LobbyRow({
+  name,
+  ready,
+  onRerollAi,
+}: {
+  name: string;
+  ready: boolean;
+  onRerollAi?: () => void;
+}) {
   return (
     <div className="glass-card flex items-center gap-3 rounded-lg px-4 py-4">
-      <span className="font-display text-base text-foreground">{name}</span>
-      {ready && <span className="ml-auto text-gold">✓</span>}
+      <span className="min-w-0 flex-1 truncate font-display text-base text-foreground">{name}</span>
+      {onRerollAi && (
+        <button
+          type="button"
+          title="Pick another AI manager"
+          aria-label="Pick another AI manager"
+          onClick={() => void onRerollAi()}
+          className="btn-ghost-gold flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
+        >
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+      {ready && <span className="shrink-0 text-gold">✓</span>}
     </div>
   );
 }
