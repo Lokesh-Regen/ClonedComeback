@@ -10,6 +10,7 @@ import {
   buildCup,
   cupPhaseAt,
   cupTable,
+  cupWithResultOverrides,
   matchMinutes,
   type Cup,
   type CupMatch,
@@ -103,22 +104,11 @@ function CupRoom({
   const clock = useCallback(() => Date.now() + offset - completedAt, [offset, completedAt]);
 
   const [resultOverrides, setResultOverrides] = useState<Record<number, import("@/game/versus").VersusResult>>({});
-  const displayCup = useMemo(() => {
-    const matches = cup.matches.map((m, i) => {
-      const result = resultOverrides[i] ?? m.result;
-      const level = result.home === result.away && !result.shootout;
-      return {
-        ...m,
-        result,
-        winner: level ? null : result.winner === "home" ? m.home : m.away,
-      };
-    });
-    const champion =
-      cup.format === "league"
-        ? cupTable(cup.draw, matches)[0]!.side
-        : matches[matches.length - 1]!.winner!;
-    return { ...cup, matches, champion };
-  }, [cup, resultOverrides]);
+  const roomSeed = `${room.id}:${room.generation}`;
+  const displayCup = useMemo(
+    () => cupWithResultOverrides(cup, state.squads, roomSeed, resultOverrides),
+    [cup, state.squads, roomSeed, resultOverrides],
+  );
 
   const [phase, setPhase] = useState<CupPhase>(() => cupPhaseAt(displayCup, clock()));
   useEffect(() => {

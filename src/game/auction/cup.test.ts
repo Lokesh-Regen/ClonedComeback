@@ -15,7 +15,15 @@ import {
   type AuctionSide,
   type AuctionState,
 } from "./index";
-import { CUP_DRAW_MS, buildCup, cupPhaseAt, cupTable, matchMinutes, type CupMatch } from "./cup";
+import {
+  CUP_DRAW_MS,
+  buildCup,
+  cupPhaseAt,
+  cupTable,
+  cupWithResultOverrides,
+  matchMinutes,
+  type CupMatch,
+} from "./cup";
 
 const T = 1_000_000;
 const SIDES: AuctionSide[] = ["host", "guest", "seat2", "seat3"];
@@ -154,6 +162,25 @@ describe("league and knockout", () => {
     expect(cupPhaseAt(cup, cup.matches[0]!.end).type).toBe("break");
     expect(cupPhaseAt(cup, cup.matches[1]!.start)).toEqual({ type: "match", index: 1 });
     expect(cupPhaseAt(cup, cup.matches[2]!.end)).toEqual({ type: "done" });
+  });
+
+  it("re-pairs the final when a live semi-final winner changes", () => {
+    const seed = "repairs";
+    const cup = buildCup(squads, 4, seed);
+    const [sf1, sf2] = cup.matches as [CupMatch, CupMatch];
+    const flippedSide = sf2.winner === sf2.home ? sf2.away : sf2.home;
+    const penWinner = flippedSide === sf2.home ? "home" : "away";
+    const override = {
+      ...sf2.result,
+      shootout: { home: 5, away: 3, winner: penWinner } as const,
+      winner: penWinner,
+    };
+    const repaired = cupWithResultOverrides(cup, squads, seed, { 1: override });
+    expect(repaired.matches[1]!.winner).toBe(flippedSide);
+    expect([repaired.matches[2]!.home, repaired.matches[2]!.away]).toEqual([
+      sf1.winner,
+      flippedSide,
+    ]);
   });
 
   it("separates level teams by goal difference, goals, then the match between them", () => {

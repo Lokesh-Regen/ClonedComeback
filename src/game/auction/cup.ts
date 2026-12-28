@@ -116,6 +116,63 @@ export function buildCup(
   return { format: "knockout", draw, matches, champion: final.winner! };
 }
 
+export function cupMatchWithResult(match: CupMatch, result: VersusResult): CupMatch {
+  const level = result.home === result.away && !result.shootout;
+  return {
+    ...match,
+    result,
+    winner: level ? null : result.winner === "home" ? match.home : match.away,
+  };
+}
+
+/**
+ * Apply live match results. In knockout, re-pairs the final when a semi-final winner
+ * changes so the bracket matches who actually advanced (e.g. after penalties).
+ */
+export function cupWithResultOverrides(
+  cup: Cup,
+  squads: Record<AuctionSide, Squad>,
+  roomSeed: string,
+  overrides: Partial<Record<number, VersusResult>>,
+): Cup {
+  let matches = cup.matches.map((m, i) =>
+    cupMatchWithResult(m, overrides[i] ?? m.result),
+  );
+
+  if (cup.format === "knockout" && matches.length === 3) {
+    const sf1 = matches[0]!;
+    const sf2 = matches[1]!;
+    const w1 = sf1.winner;
+    const w2 = sf2.winner;
+    const finalOrig = matches[2]!;
+    if (w1 && w2) {
+      const paired = finalOrig.home === w1 && finalOrig.away === w2;
+      if (!paired) {
+        const result = simulateAuctionMatch(squads[w1], squads[w2], seedFrom(`${roomSeed}:2`), {
+          allowDraw: false,
+        });
+        matches = [
+          sf1,
+          sf2,
+          {
+            ...finalOrig,
+            home: w1,
+            away: w2,
+            result,
+            winner: result.winner === "home" ? w1 : w2,
+          },
+        ];
+      }
+    }
+  }
+
+  const champion =
+    cup.format === "league"
+      ? cupTable(cup.draw, matches)[0]!.side
+      : matches[matches.length - 1]!.winner!;
+  return { ...cup, matches, champion };
+}
+
 /**
  * Points, goal difference, goals scored, then the match between the two sides, then the better
  * chances created (xG difference). The draw order only settles a dead heat on all of those.
