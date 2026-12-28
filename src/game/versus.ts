@@ -13,6 +13,10 @@ import {
 import { uclStrengthOf } from "./ucl/adapter";
 import { opportunityMultiplier, traitConversion } from "./ucl/traits";
 import { UCL_OPPORTUNITY_MULTIPLIER } from "./ucl/calibration";
+import { type AuctionSimulationOptions, simulateAuctionVersus } from "./auction/auctionSim";
+
+export type { AuctionHalftimeMood } from "./auction/simConstants";
+export type { AuctionSimulationOptions };
 
 export const PLAYER_BY_ID: Record<string, Player> = Object.fromEntries(
   TEAMS.flatMap((t) => t.players).map((p) => [p.id, p]),
@@ -72,6 +76,8 @@ export interface SimulationDiagnostics {
   goalRateMultiplier?: number;
   /** League matches: a level score after 90 minutes stands. */
   allowDraw?: boolean;
+  /** Auction XI only: card-stats simulation (blocks, HT moods, SHO/REF). */
+  auction?: AuctionSimulationOptions;
 }
 
 export interface VersusEvent {
@@ -148,6 +154,9 @@ export function simulateVersus(
   chemOverride?: { home: number; away: number } | null,
   diagnostics?: SimulationDiagnostics,
 ): VersusResult {
+  if (diagnostics?.auction) {
+    return simulateAuctionVersus(home, away, seed, diagnostics.auction, diagnostics);
+  }
   const interactive = Boolean(diagnostics?.interactivePenalties);
   const rnd = mulberry32(seed);
   const strengthValues = diagnostics?.strengthValues;

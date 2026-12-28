@@ -3,12 +3,7 @@ import { z } from "zod";
 import type { Squad, SlotId } from "@/game/engine";
 import { PLAYER_BY_ID, seedFrom, simulateVersus } from "@/game/versus";
 import { UCL_PLAYER_BY_ID, uclStrengthOf } from "@/game/ucl/adapter";
-import {
-  AUCTION_GOAL_RATE_MULTIPLIER,
-  AUCTION_PLAYER_BY_ID,
-  auctionStrengthOf,
-  toPlayer,
-} from "@/game/auction";
+import { AUCTION_PLAYER_BY_ID, simulateAuctionMatch, toPlayer } from "@/game/auction";
 import {
   ORDER_LEN,
   resolvePendingKick,
@@ -65,16 +60,13 @@ async function context(client: Admin, room: string, device: string, generation: 
 
 function matchDrawAfterExtraTime(mode: string, room: string, generation: number, squads: { host: Squad; guest: Squad }) {
   if (Object.keys(squads.host).length !== 11 || Object.keys(squads.guest).length !== 11) return false;
-  const chems =
-    mode === "ucl" ? { home: uclStrengthOf(squads.host).chem, away: uclStrengthOf(squads.guest).chem } : null;
-  const strengthValues =
-    mode === "auction"
-      ? { home: auctionStrengthOf(squads.host).value, away: auctionStrengthOf(squads.guest).value }
-      : undefined;
+  if (mode === "auction") {
+    const v = simulateAuctionMatch(squads.host, squads.guest, seedFrom(`${room}:${generation}`));
+    return Boolean(v.needsInteractiveShootout);
+  }
+  const chems = mode === "ucl" ? { home: uclStrengthOf(squads.host).chem, away: uclStrengthOf(squads.guest).chem } : null;
   const v = simulateVersus(squads.host, squads.guest, seedFrom(`${room}:${generation}`), chems, {
-    interactivePenalties: mode !== "auction",
-    strengthValues,
-    goalRateMultiplier: mode === "auction" ? AUCTION_GOAL_RATE_MULTIPLIER : undefined,
+    interactivePenalties: true,
   });
   return Boolean(v.needsInteractiveShootout);
 }

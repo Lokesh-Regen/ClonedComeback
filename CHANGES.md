@@ -12,6 +12,10 @@
 
 No packages were added.
 
+## Auction XI engine (Dec 28)
+
+- Match simulation for Auction only: card-stat team rating, 15-minute blocks, SHO vs REF chances, auction penalties (`diagnostics.auction` on `simulateVersus`). See [docs/AUCTION_XI_SIM_UPGRADE.md](docs/AUCTION_XI_SIM_UPGRADE.md). Half-time Attack/Balanced/Defend UI sync is next; defaults to Balanced.
+
 ## New mode: Rewind 90
 
 - `/rewind`, linked from the home page and the versus menu. Two players replay one of 39 famous finals and semi-finals from 2000 to 2026.

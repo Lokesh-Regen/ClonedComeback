@@ -84,9 +84,9 @@ import { AuctionCup } from "@/components/AuctionCup";
 import { LivePenaltyOverlay } from "@/components/LivePenaltyOverlay";
 import { tally as tallyShootout } from "@/game/shootout";
 import {
-  AUCTION_GOAL_RATE_MULTIPLIER,
   AUCTION_PLAYER_BY_ID,
   auctionStrengthOf,
+  simulateAuctionMatch,
   toPlayer,
 } from "@/game/auction";
 
@@ -972,14 +972,12 @@ function DraftRoom({
     // UCL mode feeds the hidden career-connection chemistry into the same
     // 120-200 strength pipeline instead of nationality chemistry.
     // Auction XI: Classic RNG with auction rating+chem strength values.
+    if (auction) {
+      return simulateAuctionMatch(h, g, seedFrom(`${room.id}:${room.generation}`));
+    }
     const chems = ucl ? { home: uclStrengthOf(h).chem, away: uclStrengthOf(g).chem } : null;
-    const strengthValues = auction
-      ? { home: auctionStrengthOf(h).value, away: auctionStrengthOf(g).value }
-      : undefined;
     return simulateVersus(h, g, seedFrom(`${room.id}:${room.generation}`), chems, {
-      interactivePenalties: !auction,
-      strengthValues,
-      goalRateMultiplier: auction ? AUCTION_GOAL_RATE_MULTIPLIER : undefined,
+      interactivePenalties: true,
     });
   }, [draftKey, room.id, room.generation, ucl, auction]);
   const result = useMemo(() => (versus ? fromPerspective(versus, me) : null), [versus, me]);

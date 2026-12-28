@@ -1,3 +1,4 @@
+import type { SlotId } from "@/game/engine";
 import type { AuctionPlayer } from "./types";
 
 export type AuctionCardFaceStats = {
@@ -145,6 +146,62 @@ function sixOf(player: AuctionPlayer): Six {
   const six = STATS[player.careerProfileId];
   if (!six) throw new Error(`No card stats for ${player.careerProfileId}`);
   return six;
+}
+
+const ATTACK_SLOTS = new Set<SlotId>(["LW", "ST", "RW"]);
+const MID_SLOTS = new Set<SlotId>(["LCM", "CDM", "RCM"]);
+const DEF_SLOTS = new Set<SlotId>(["LB", "LCB", "RCB", "RB"]);
+
+/** Rating for the slot the player occupies on the pitch (not authored position). */
+export function auctionSlotRating(player: AuctionPlayer, placedSlot: SlotId): number {
+  const [pac, sho, pas, dri, def, phy] = sixOf(player);
+  const authoredGk = player.positions.includes("GK");
+  const inGkSlot = placedSlot === "GK";
+
+  if (inGkSlot) {
+    const div = pac;
+    const han = sho;
+    const kic = pas;
+    const ref = dri;
+    const pos = phy;
+    if (authoredGk) return (div + han + kic + ref + pos) / 5;
+    return (div + han + kic + ref + pos) / 5 - 25;
+  }
+  if (authoredGk && !inGkSlot) {
+    return (sho + pas + dri + def) / 4 - 20;
+  }
+  if (ATTACK_SLOTS.has(placedSlot)) return (pac + dri + sho + pas) / 4;
+  if (MID_SLOTS.has(placedSlot)) return (pas + dri + def + phy) / 4;
+  if (DEF_SLOTS.has(placedSlot)) return (def + phy + pac + pas) / 4;
+  return (pac + sho + pas + dri + def + phy) / 6;
+}
+
+export function auctionShoStat(player: AuctionPlayer): number {
+  return sixOf(player)[1];
+}
+
+/** Reflexes for keeper duel; emergency keepers get a fixed low value. */
+export function auctionRefStat(player: AuctionPlayer, placedSlot: SlotId): number {
+  const [pac, , , dri] = sixOf(player);
+  if (placedSlot === "GK" && player.positions.includes("GK")) return dri;
+  if (placedSlot === "GK") return 48;
+  return dri;
+}
+
+export function auctionKeeperRefFromSquad(
+  gk: AuctionPlayer | undefined,
+  placedSlot: SlotId,
+): number {
+  if (!gk) return 0;
+  if (placedSlot === "GK" && gk.positions.includes("GK")) return auctionRefStat(gk, "GK");
+  return auctionRefStat(gk, "GK");
+}
+
+export function isRealKeeperInSlot(
+  player: AuctionPlayer | undefined,
+  slot: SlotId,
+): boolean {
+  return Boolean(player && slot === "GK" && player.positions.includes("GK"));
 }
 
 /** Six face stats as authored; overall (`ovr`) stays on the player row. */

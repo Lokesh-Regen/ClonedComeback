@@ -1,9 +1,8 @@
 import type { Squad } from "@/game/engine";
 import { buildFilm } from "@/game/matchFilm";
-import { fromPerspective, seedFrom, simulateVersus, type VersusResult } from "@/game/versus";
-import { auctionStrengthOf } from "./chemistry";
+import { fromPerspective, seedFrom, type VersusResult } from "@/game/versus";
 import { auctionSeats, type AuctionSide } from "./seats";
-import { AUCTION_GOAL_RATE_MULTIPLIER } from "./types";
+import { simulateAuctionMatch } from "./simulate";
 
 /**
  * What follows a 3 or 4 player auction: a league (everyone meets once) or a knockout
@@ -74,20 +73,9 @@ export function buildCup(
   const matches: CupMatch[] = [];
   let clock = CUP_DRAW_MS;
   const play = (stage: CupStage, label: string, home: AuctionSide, away: AuctionSide) => {
-    const result = simulateVersus(
-      squads[home],
-      squads[away],
-      seedFrom(`${seed}:${matches.length}`),
-      null,
-      {
-        strengthValues: {
-          home: auctionStrengthOf(squads[home]).value,
-          away: auctionStrengthOf(squads[away]).value,
-        },
-        goalRateMultiplier: AUCTION_GOAL_RATE_MULTIPLIER,
-        allowDraw: stage === "league",
-      },
-    );
+    const result = simulateAuctionMatch(squads[home], squads[away], seedFrom(`${seed}:${matches.length}`), {
+      allowDraw: stage === "league",
+    });
     const film = buildFilm(
       fromPerspective(result, "home").events,
       matchMinutes(result),
