@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { AUCTION_PLAYER_BY_ID } from "@/game/auction";
+import { toPlayer } from "@/game/auction";
 import {
   aiAuctionPersona,
+  auctionLotMarginal,
   bestPlacementSlot,
   inPositionSlotsForLot,
   maxWillingBidEuros,
   marginalLotStrengthGain,
 } from "@/game/ai/auctionStrategy";
+import { SLOTS } from "@/game/engine";
 
 describe("auctionStrategy", () => {
   it("caps spend when many slots remain", () => {
@@ -24,6 +27,32 @@ describe("auctionStrategy", () => {
     const gk = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.slotGroup === "GK")!;
     expect(inPositionSlotsForLot(gk.id, {}).length).toBeGreaterThan(0);
     expect(bestPlacementSlot(gk.id, {})).toBe("GK");
+  });
+
+  it("prefers bids that raise auction Team Rating more than raw OVR alone", () => {
+    const persona = aiAuctionPersona(99, "guest");
+    const linked = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.clubIds.length >= 2 && p.ovr >= 86)!;
+    const solo = Object.values(AUCTION_PLAYER_BY_ID).find(
+      (p) => p.slotGroup === linked.slotGroup && p.ovr === linked.ovr && !p.clubIds.some((c) => linked.clubIds.includes(c)),
+    );
+    if (!solo) return;
+    const squad: import("@/game/engine").Squad = {};
+    for (const mate of Object.values(AUCTION_PLAYER_BY_ID)) {
+      if (mate.id === linked.id || mate.id === solo.id) continue;
+      const slot = mate.slotGroup;
+      if (squad[slot]) continue;
+      if (!mate.clubIds.some((c) => linked.clubIds.includes(c))) continue;
+      squad[slot] = toPlayer(mate);
+      if (SLOTS.filter((s) => squad[s.id]).length >= 4) break;
+    }
+    const linkedBid = maxWillingBidEuros(linked, squad, 100, persona);
+    const soloBid = maxWillingBidEuros(solo, squad, 100, persona);
+    expect(auctionLotMarginal(linked.id, squad).value).toBeGreaterThanOrEqual(
+      auctionLotMarginal(solo.id, squad).value,
+    );
+    if (linkedBid > 0 && soloBid > 0) {
+      expect(linkedBid).toBeGreaterThanOrEqual(soloBid);
+    }
   });
 
   it("will not bid on a lot with no in-position slot", () => {

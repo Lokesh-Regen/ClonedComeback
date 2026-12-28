@@ -1,3 +1,4 @@
+import { ensureAiManagerDisplayNames } from "@/lib/aiOpponent";
 import { getDeviceId } from "@/lib/legends";
 import type { SlotId } from "@/game/engine";
 import {
@@ -80,11 +81,11 @@ export { getDeviceId };
 type RpcResult = { status: string; message?: string; room?: Room };
 
 function normalize(room: Room): Room {
-  return {
+  return ensureAiManagerDisplayNames({
     ...room,
     team_ids: Array.isArray(room.team_ids) ? room.team_ids : [],
     mode: room.mode === "ucl" ? "ucl" : room.mode === "auction" ? "auction" : "classic",
-  };
+  });
 }
 
 const CODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";

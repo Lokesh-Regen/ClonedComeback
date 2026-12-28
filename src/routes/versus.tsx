@@ -1017,7 +1017,7 @@ function DraftRoom({
     if (room.host_device !== device || !oppDevice || !isAiDevice(oppDevice)) return;
     if (auction || stage !== "draft" || reveal || oppPickThisRound || !team || aiDraftLock.current)
       return;
-    const scoreSquad = ucl ? uclStrengthOf : strengthOf;
+    const scoreSquad = auction ? auctionStrengthOf : ucl ? uclStrengthOf : strengthOf;
     const pick = aiDraftPick(team, oppSquad, future, oppUsed, scoreSquad);
     if (!pick) return;
     aiDraftLock.current = true;

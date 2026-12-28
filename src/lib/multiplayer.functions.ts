@@ -7,7 +7,8 @@ import { seedFrom } from "@/game/versus";
 import { auctionSideForDevice, isCupRoom, openGuestSeats } from "@/lib/auctionRoom";
 import {
   aiDeviceForSeat,
-  aiDisplayNameForSeat,
+  ensureAiManagerDisplayNames,
+  pickAiManagerName,
   canAddAiToSeat,
   isAiDevice,
   type GuestSeat,
@@ -105,6 +106,24 @@ export const createRoomServer = createServerFn({ method: "POST" })
   });
 
 type Admin = Awaited<ReturnType<typeof admin>>;
+type RoomRow = Tables<"mp_rooms">;
+
+async function persistAiManagerNames(client: Admin, room: RoomRow): Promise<RoomRow> {
+  const fixed = ensureAiManagerDisplayNames(room);
+  if (fixed === room) return room;
+  const { data: saved, error } = await client
+    .from("mp_rooms")
+    .update({
+      guest_name: fixed.guest_name,
+      seat2_name: fixed.seat2_name,
+      seat3_name: fixed.seat3_name,
+    })
+    .eq("id", room.id)
+    .select("*")
+    .maybeSingle();
+  if (error || !saved) return fixed;
+  return saved;
+}
 
 /** Take the next free seat. Each claim only succeeds while the seat is still empty. */
 async function joinCup(client: Admin, room: Tables<"mp_rooms">, device: string, name: string) {
@@ -172,7 +191,7 @@ export const fillWithAiServer = createServerFn({ method: "POST" })
     }
     const seatPatch: Record<string, string | null> = {
       [`${seat}_device`]: aiDeviceForSeat(seat),
-      [`${seat}_name`]: aiDisplayNameForSeat(seat),
+      [`${seat}_name`]: pickAiManagerName(room),
     };
     if (seat === "guest") seatPatch.guest_seen_at = new Date().toISOString();
     const { data: updated, error } = await client
@@ -184,7 +203,8 @@ export const fillWithAiServer = createServerFn({ method: "POST" })
       .select("*")
       .maybeSingle();
     if (error || !updated) return { status: "error", message: "Unable to add AI opponents." };
-    return { status: "ok", room: updated };
+    const roomOut = await persistAiManagerNames(client, updated);
+    return { status: "ok", room: roomOut };
   });
 
 export const joinRoomServer = createServerFn({ method: "POST" })
@@ -248,12 +268,17 @@ export const readRoomServer = createServerFn({ method: "POST" })
       _device: data.device,
     });
     if (error) throw new Error("Unable to read room.");
-    if (snapshot) return snapshot as { room: Tables<"mp_rooms">; picks: Tables<"mp_picks">[] };
+    if (snapshot) {
+      const snap = snapshot as { room: RoomRow; picks: Tables<"mp_picks">[] };
+      snap.room = await persistAiManagerNames(client, snap.room);
+      return snap;
+    }
     // That routine only knows the host and the first guest.
     const { data: room } = await client.from("mp_rooms").select("*").eq("id", data.room).maybeSingle();
     if (!room || !isCupRoom(room) || !auctionSideForDevice(room, data.device)) return null;
+    const patched = await persistAiManagerNames(client, room);
     const { data: picks } = await client.from("mp_picks").select("*").eq("room_id", room.id);
-    return { room, picks: picks ?? [] };
+    return { room: patched, picks: picks ?? [] };
   });
 
 export const submitPickServer = createServerFn({ method: "POST" })

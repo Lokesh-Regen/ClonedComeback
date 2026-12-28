@@ -4,20 +4,12 @@
  * Out-of-position slots contribute rating only (0 chemistry) and show nation flags.
  */
 import type { Player } from "@/game/data";
-import { SLOTS, type SlotId, type Squad, type Strength } from "@/game/engine";
+import { SLOTS, teamRating, type SlotId, type Squad, type Strength } from "@/game/engine";
 import { clubCrest } from "@/game/ucl/primary";
 import { uclChemistryFromConnections } from "@/game/ucl/chemistry";
 import { UCL_CLUB_BY_ID } from "@/game/ucl/data";
-import { auctionSlotRating } from "./cardStats";
 import { AUCTION_PLAYER_BY_ID } from "./pool";
-import {
-  AUCTION_RATING_ANCHOR,
-  AUCTION_RATING_SPAN,
-  AUCTION_STRENGTH_CHEM_WEIGHT,
-  AUCTION_STRENGTH_RATING_WEIGHT,
-} from "./simConstants";
 import type { AuctionPlayer } from "./types";
-import { SLOTS as SLOT_DEFS } from "@/game/engine";
 
 export function slotAccepts(slot: SlotId, p: Player | AuctionPlayer): boolean {
   const accepts = SLOTS.find((s) => s.id === slot)!.accepts;
@@ -77,35 +69,16 @@ export function auctionChemistry(squad: Squad): { connections: number; chemistry
 }
 
 /**
- * Squad strength = player rating + chemistry (OOP: rating counts, 0 chem contribution).
- * Uses the same rating+chem blend shape as UCL for match scoring.
+ * Squad strength = average OVR (all 11) + auction chemistry (OOP: rating counts, 0 chem links).
+ * Blend matches the pre–card-stat Auction XI calibration used for match scoring.
  */
-function auctionCardTeamRating(squad: Squad): number {
-  let sum = 0;
-  let n = 0;
-  for (const slot of SLOT_DEFS) {
-    const p = squad[slot.id];
-    if (!p) continue;
-    const ap = AUCTION_PLAYER_BY_ID[p.id];
-    if (!ap) continue;
-    sum += auctionSlotRating(ap, slot.id);
-    n += 1;
-  }
-  return n ? sum / n : 0;
-}
-
 export function auctionStrengthOf(squad: Squad): Strength {
   const players = Object.values(squad).filter(Boolean) as Player[];
   if (!players.length) return { rating: 0, chem: 0, value: 0 };
-  const rawRating = auctionCardTeamRating(squad);
-  const rating = Math.round(rawRating);
+  const rating = teamRating(squad);
   const chem = auctionChemistry(squad).chemistry;
-  const ratingScore = Math.max(
-    0,
-    Math.min(100, ((rawRating - AUCTION_RATING_ANCHOR) / AUCTION_RATING_SPAN) * 100),
-  );
-  const value =
-    (ratingScore * AUCTION_STRENGTH_RATING_WEIGHT + chem * AUCTION_STRENGTH_CHEM_WEIGHT) / 100;
+  const ratingScore = Math.max(0, Math.min(100, ((rating - 80) / 9) * 100));
+  const value = (ratingScore * 0.5081 + chem * 0.4919) / 100;
   return { rating, chem, value: Math.max(0, Math.min(1, value)) };
 }
 

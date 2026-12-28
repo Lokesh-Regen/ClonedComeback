@@ -52,43 +52,68 @@ function slotFitScore(ap: AuctionPlayer, slot: SlotId): number {
   return score;
 }
 
-/** Prefer authored slot, then best strength among legal positions only. */
+export type AuctionLotMarginal = {
+  value: number;
+  rating: number;
+  slot: SlotId | null;
+};
+
+/** Best in-position slot and lift to auction Team Rating (OVR average + chem). */
+export function auctionLotMarginal(lotId: string, squad: Squad): AuctionLotMarginal {
+  const ap = AUCTION_PLAYER_BY_ID[lotId];
+  if (!ap) return { value: 0, rating: 0, slot: null };
+  const legal = inPositionSlotsForLot(lotId, squad);
+  const base = auctionStrengthOf(squad);
+  if (!legal.length) return { value: 0, rating: 0, slot: null };
+
+  let best: { value: number; rating: number; slot: SlotId; score: number } | null = null;
+  for (const slot of legal) {
+    const next = auctionStrengthOf({ ...squad, [slot]: toPlayer(ap) });
+    const value = next.value - base.value;
+    const rating = next.rating - base.rating;
+    const fit = slotFitScore(ap, slot);
+    const score = value * 10_000 + rating * 100 + fit;
+    if (!best || score > best.score) {
+      best = { value, rating, slot, score };
+    }
+  }
+  return best ? { value: best.value, rating: best.rating, slot: best.slot } : { value: 0, rating: 0, slot: null };
+}
+
+/** Prefer authored slot when it is tied for best Team Rating lift. */
 export function bestPlacementSlot(lotId: string, squad: Squad): SlotId | null {
   const ap = AUCTION_PLAYER_BY_ID[lotId];
   if (!ap) return null;
-  const legal = inPositionSlotsForLot(lotId, squad);
-  if (legal.length) {
-    if (legal.includes(ap.slotGroup)) return ap.slotGroup;
-    const base = auctionStrengthOf(squad).value;
-    let best: { slot: SlotId; score: number } | null = null;
-    for (const slot of legal) {
-      const value = auctionStrengthOf({ ...squad, [slot]: toPlayer(ap) }).value;
-      const fit = slotFitScore(ap, slot);
-      const score = value * 100 + fit;
-      if (!best || score > best.score) best = { slot, score };
+  const marginal = auctionLotMarginal(lotId, squad);
+  if (marginal.slot) {
+    const legal = inPositionSlotsForLot(lotId, squad);
+    if (legal.includes(ap.slotGroup)) {
+      const atNatural = auctionStrengthOf({ ...squad, [ap.slotGroup]: toPlayer(ap) });
+      const atBest = auctionStrengthOf({ ...squad, [marginal.slot]: toPlayer(ap) });
+      if (atNatural.value >= atBest.value - 0.0005 && atNatural.rating >= atBest.rating - 1) {
+        return ap.slotGroup;
+      }
     }
-    return best?.slot ?? legal[0]!;
+    return marginal.slot;
   }
   if (slotsStillNeeded(squad) <= 1) {
-    const open = SLOTS.find((s) => !squad[s.id]);
-    return open?.id ?? null;
+    const open = SLOTS.filter((s) => !squad[s.id]);
+    if (!open.length) return null;
+    const base = auctionStrengthOf(squad);
+    let best: { slot: SlotId; score: number } | null = null;
+    for (const { id: slot } of open) {
+      const next = auctionStrengthOf({ ...squad, [slot]: toPlayer(ap) });
+      const score = (next.value - base.value) * 10_000 + (next.rating - base.rating);
+      if (!best || score > best.score) best = { slot, score };
+    }
+    return best?.slot ?? open[0]!.id;
   }
   return null;
 }
 
-/** Marginal team strength only when placed in-position. */
+/** Marginal match-strength value (0..1 scale) when placed in-position. */
 export function marginalLotStrengthGain(lotId: string, squad: Squad): number {
-  const ap = AUCTION_PLAYER_BY_ID[lotId];
-  if (!ap) return 0;
-  const legal = inPositionSlotsForLot(lotId, squad);
-  if (!legal.length) return 0;
-  const base = auctionStrengthOf(squad).value;
-  let best = 0;
-  for (const slot of legal) {
-    const next = { ...squad, [slot]: toPlayer(ap) };
-    best = Math.max(best, auctionStrengthOf(next).value - base);
-  }
-  return best;
+  return auctionLotMarginal(lotId, squad).value;
 }
 
 function roleNeedBoost(lot: AuctionPlayer, squad: Squad): number {
@@ -117,15 +142,16 @@ export function maxWillingBidEuros(
   if (!legal.length) return 0;
 
   const preview = auctionLotChemPreview(lot, squad);
-  const gain = marginalLotStrengthGain(lot.id, squad);
+  const marginal = auctionLotMarginal(lot.id, squad);
+  const { value: gain, rating: ratingGain } = marginal;
   if (gain < persona.minGain && needed > 2 && !preview.highlight.length && roleNeedBoost(lot, squad) < 3) {
     return 0;
   }
 
   const topLink = preview.links[0]?.mult ?? 1;
-  const chemEuros = topLink >= 3 ? 4 : topLink >= 2 ? 2 : 0;
-  const ratingEuros = Math.max(0, (lot.ovr - 82) * 0.45);
-  const gainEuros = gain * 120;
+  const chemEuros = topLink >= 3 ? 2 : topLink >= 2 ? 1 : 0;
+  const ratingEuros = Math.max(0, ratingGain) * 2.2;
+  const gainEuros = gain * 160;
   const roleEuros = roleNeedBoost(lot, squad);
 
   let willing = (2 + ratingEuros + gainEuros + chemEuros + roleEuros) * persona.spend;
@@ -140,12 +166,14 @@ export function maxWillingBidEuros(
 export function pickBidRaise(
   highBid: number,
   cap: number,
-  lotOvr: number,
+  marginal: Pick<AuctionLotMarginal, "value" | "rating">,
 ): 1 | 5 | 10 | null {
   const min = highBid + 1;
   if (min > cap) return null;
   const headroom = cap - min;
-  if (lotOvr >= 91 && headroom >= 10 && min + 10 <= cap) return 10;
-  if (lotOvr >= 88 && headroom >= 5 && min + 5 <= cap) return 5;
+  const hot = marginal.rating >= 2 || marginal.value >= 0.04;
+  const warm = marginal.rating >= 1 || marginal.value >= 0.02;
+  if (hot && headroom >= 10 && min + 10 <= cap) return 10;
+  if (warm && headroom >= 5 && min + 5 <= cap) return 5;
   return 1;
 }

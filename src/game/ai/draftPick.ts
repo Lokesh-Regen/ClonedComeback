@@ -2,10 +2,10 @@ import type { Player, Team } from "@/game/data";
 import { availableSlots, strengthOf, type SlotId, type Squad, type Strength } from "@/game/engine";
 
 function squadScore(strength: Strength): number {
-  return strength.value ?? strength.rating + strength.chem * 0.35;
+  return strength.value * 1000 + strength.rating;
 }
 
-/** Greedy draft: best legal pick for team rating + chemistry (via `scoreSquad`). */
+/** Greedy draft: best legal pick for team rating + chemistry (via `scoreSquad`, e.g. `auctionStrengthOf`). */
 export function aiDraftPick(
   team: Team,
   squad: Squad,

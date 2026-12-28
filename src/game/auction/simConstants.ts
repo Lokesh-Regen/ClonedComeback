@@ -1,10 +1,5 @@
 /** Tunables for Auction XI match simulation (calibrate via scripts/calibrate-auction-sim.ts). */
 
-export const AUCTION_RATING_ANCHOR = 78;
-export const AUCTION_RATING_SPAN = 9;
-export const AUCTION_STRENGTH_RATING_WEIGHT = 0.5;
-export const AUCTION_STRENGTH_CHEM_WEIGHT = 0.5;
-
 export const AUCTION_SHO_BASE = 84;
 export const AUCTION_REF_BASE = 88;
 export const AUCTION_SHO_REF_COEF = 0.003;

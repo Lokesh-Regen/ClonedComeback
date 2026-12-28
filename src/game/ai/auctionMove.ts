@@ -10,6 +10,7 @@ import {
 import type { SlotId } from "@/game/engine";
 import {
   aiAuctionPersona,
+  auctionLotMarginal,
   bestPlacementSlot,
   inPositionSlotsForLot,
   maxWillingBidEuros,
@@ -65,7 +66,7 @@ export function aiAuctionCommand(
       return null;
     }
 
-    const raise = pickBidRaise(state.highBid, cap, lot.ovr);
+    const raise = pickBidRaise(state.highBid, cap, auctionLotMarginal(lotId, squad));
     if (raise) {
       const seen = state.highBid;
       const test = raiseBid(state, side, lotId, seen, raise);

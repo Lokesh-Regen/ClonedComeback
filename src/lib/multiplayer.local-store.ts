@@ -36,7 +36,8 @@ import {
 } from "@/lib/auctionRoom";
 import {
   aiDeviceForSeat,
-  aiDisplayNameForSeat,
+  ensureAiManagerDisplayNames,
+  pickAiManagerName,
   isAiDevice,
   canAddAiToSeat,
   type GuestSeat,
@@ -370,9 +371,11 @@ export function localFillWithAi(roomId: string, hostDevice: string, seat: GuestS
     return { status: "error" as const, message: "A player has already joined." };
   }
   room[`${seat}_device`] = aiDeviceForSeat(seat);
-  room[`${seat}_name`] = aiDisplayNameForSeat(seat);
+  room[`${seat}_name`] = pickAiManagerName(room);
   if (seat === "guest") room.guest_seen_at = now();
   room.updated_at = now();
+  const fixed = ensureAiManagerDisplayNames(room);
+  Object.assign(room, fixed);
   save(store);
   return { status: "ok" as const, room };
 }
@@ -410,6 +413,8 @@ export function localRoomSnapshot(roomId: string, device: string) {
   if (room.host_device === device) room.host_seen_at = now();
   else if (room.guest_device === device) room.guest_seen_at = now();
   room.updated_at = now();
+  const fixed = ensureAiManagerDisplayNames(room);
+  if (fixed !== room) Object.assign(room, fixed);
   save(store);
   const picks = store.picks
     .filter((p) => p.room_id === roomId)
