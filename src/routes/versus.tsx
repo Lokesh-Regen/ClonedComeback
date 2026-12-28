@@ -65,6 +65,7 @@ import {
 } from "@/lib/auctionRoom";
 import {
   createRoom,
+  fillWithAi,
   fetchPicks,
   fetchRoom,
   fetchSnapshot,
@@ -89,6 +90,11 @@ import {
   validatePermanentName,
   type RivalPlayer,
 } from "@/lib/rivals";
+import { canAddAiToSeat, isAiDevice, type GuestSeat } from "@/lib/aiOpponent";
+import { aiDraftPick } from "@/game/ai/draftPick";
+import { useAiHalftimeHost } from "@/hooks/useAiHalftimeHost";
+import { useVersusHalftimePause } from "@/hooks/useHalftimeFilmPause";
+import { useAiLivePenaltyHost } from "@/hooks/useAiLivePenaltyHost";
 import { MultiplayerShootout } from "@/components/MultiplayerShootout";
 import { MultiplayerAuction } from "@/components/MultiplayerAuction";
 import { AuctionCup } from "@/components/AuctionCup";
@@ -344,6 +350,15 @@ function Versus() {
           void rematch(room, "leave");
           setRoom(null);
           setStage("menu");
+        }}
+        onAddAiSeat={async (seat) => {
+          setError(null);
+          const res = await fillWithAi(room.id, seat);
+          if (res.error) {
+            setError(res.error);
+            return;
+          }
+          if (res.room) setRoom(res.room);
         }}
       />
     );
@@ -696,12 +711,14 @@ function Lobby({
   error,
   onStart,
   onLeave,
+  onAddAiSeat,
 }: {
   room: Room;
   isHost: boolean;
   error: string | null;
   onStart: () => Promise<void>;
   onLeave: () => void;
+  onAddAiSeat: (seat: GuestSeat) => Promise<void>;
 }) {
   const [copied, setCopied] = useState(false);
   const auction = room.mode === "auction";
@@ -760,26 +777,33 @@ function Lobby({
 
         <div className="mt-10 space-y-3 text-left">
           <LobbyRow name={room.host_name} ready />
-          {room.guest_name ? (
-            <LobbyRow name={room.guest_name} ready />
-          ) : auction ? (
-            <LobbyWaiting label={`Waiting for player 2 of ${need}…`} />
-          ) : (
-            <LobbyWaiting label="Waiting for opponent…" />
-          )}
+          <LobbyGuestSeat
+            room={room}
+            seat="guest"
+            name={room.guest_name}
+            label={auction ? `Waiting for player 2 of ${need}…` : "Waiting for opponent…"}
+            isHost={isHost}
+            onAddAi={() => onAddAiSeat("guest")}
+          />
           {auction && need >= 3 && (
-            room.seat2_name ? (
-              <LobbyRow name={room.seat2_name} ready />
-            ) : (
-              <LobbyWaiting label={`Waiting for player 3 of ${need}…`} />
-            )
+            <LobbyGuestSeat
+              room={room}
+              seat="seat2"
+              name={room.seat2_name ?? null}
+              label={`Waiting for player 3 of ${need}…`}
+              isHost={isHost}
+              onAddAi={() => onAddAiSeat("seat2")}
+            />
           )}
           {auction && need >= 4 && (
-            room.seat3_name ? (
-              <LobbyRow name={room.seat3_name} ready />
-            ) : (
-              <LobbyWaiting label={`Waiting for player 4 of ${need}…`} />
-            )
+            <LobbyGuestSeat
+              room={room}
+              seat="seat3"
+              name={room.seat3_name ?? null}
+              label={`Waiting for player 4 of ${need}…`}
+              isHost={isHost}
+              onAddAi={() => onAddAiSeat("seat3")}
+            />
           )}
         </div>
 
@@ -821,6 +845,40 @@ function LobbyWaiting({ label }: { label: string }) {
       <span className="text-sm text-foreground/60">{label}</span>
     </div>
   );
+}
+
+function LobbyGuestSeat({
+  room,
+  seat,
+  name,
+  label,
+  isHost,
+  onAddAi,
+}: {
+  room: Room;
+  seat: GuestSeat;
+  name: string | null | undefined;
+  label: string;
+  isHost: boolean;
+  onAddAi: () => void;
+}) {
+  if (name) return <LobbyRow name={name} ready />;
+  if (isHost && canAddAiToSeat(room, seat)) {
+    return (
+      <div className="glass-card flex items-center gap-3 rounded-lg px-4 py-4">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-gold" />
+        <span className="min-w-0 flex-1 text-sm text-foreground/60">{label}</span>
+        <button
+          type="button"
+          onClick={() => void onAddAi()}
+          className="btn-ghost-gold shrink-0 rounded-md px-3 py-2 text-[11px] font-medium uppercase"
+        >
+          Add AI
+        </button>
+      </div>
+    );
+  }
+  return <LobbyWaiting label={label} />;
 }
 
 function LobbyRow({ name, ready }: { name: string; ready: boolean }) {
@@ -933,6 +991,11 @@ function DraftRoom({
     () => new Set((Object.values(mySquad) as Player[]).map((p) => p.name)),
     [mySquad],
   );
+  const oppUsed = useMemo(
+    () => new Set((Object.values(oppSquad) as Player[]).map((p) => p.name)),
+    [oppSquad],
+  );
+  const aiDraftLock = useRef(false);
 
   const send = useCallback(
     async (p: Player, slot: SlotId, forDevice: string, shared = false) => {
@@ -941,6 +1004,35 @@ function DraftRoom({
     },
     [room.id, room.generation, round, onPicked],
   );
+
+  useEffect(() => {
+    if (room.host_device !== device || !oppDevice || !isAiDevice(oppDevice)) return;
+    if (auction || stage !== "draft" || reveal || oppPickThisRound || !team || aiDraftLock.current)
+      return;
+    const scoreSquad = ucl ? uclStrengthOf : strengthOf;
+    const pick = aiDraftPick(team, oppSquad, future, oppUsed, scoreSquad);
+    if (!pick) return;
+    aiDraftLock.current = true;
+    void send(pick.player, pick.slot, oppDevice, false).finally(() => {
+      aiDraftLock.current = false;
+      onPicked();
+    });
+  }, [
+    room.host_device,
+    device,
+    oppDevice,
+    auction,
+    stage,
+    reveal,
+    oppPickThisRound,
+    team,
+    oppSquad,
+    future,
+    oppUsed,
+    ucl,
+    send,
+    onPicked,
+  ]);
 
   useEffect(() => {
     if (auction) {
@@ -1070,6 +1162,7 @@ function DraftRoom({
         auction={auction}
         me={me}
         mpSide={mpSide}
+        room={room}
         roomId={room.id}
         generation={room.generation}
         device={device}
@@ -1088,6 +1181,7 @@ function DraftRoom({
   if (stage === "shootout" && versus) {
     return (
       <MultiplayerShootout
+        room={room}
         roomId={room.id}
         generation={room.generation}
         device={device}
@@ -1447,6 +1541,7 @@ function UclCareerBlock({ player, drafted }: { player: Player; drafted: UclHisto
 /* ---------------- match + end ---------------- */
 
 function VersusMatchView({
+  room,
   result,
   kickoffAt,
   myName,
@@ -1467,6 +1562,7 @@ function VersusMatchView({
   onVersusResolved,
   onDone,
 }: {
+  room: Room;
   result: MatchResult;
   kickoffAt: number;
   myName: string;
@@ -1496,8 +1592,17 @@ function VersusMatchView({
   const [htHold, setHtHold] = useState(false);
   const htOpened = useRef(false);
   const htApplied = useRef(false);
+  const [htResolved, setHtResolved] = useState(false);
 
-  const total = result.extraTime || result.shootout || needsInteractiveShootout ? 120 : 90;
+  const total = useMemo(() => {
+    const lastMinute = events.reduce((m, e) => Math.max(m, e.minute), 90);
+    const extra =
+      lastMinute > 90 ||
+      Boolean(result.extraTime) ||
+      Boolean(result.shootout) ||
+      needsInteractiveShootout;
+    return extra ? 120 : 90;
+  }, [events, result.extraTime, result.shootout, needsInteractiveShootout]);
   const us = useMemo(() => ({ name: myName, squad: mySquad }), [myName, mySquad]);
   const them = useMemo(() => ({ name: oppName, squad: oppSquad }), [oppName, oppSquad]);
   const film = useMemo(() => buildFilm(events, total, us, them), [events, total, us, them]);
@@ -1517,6 +1622,7 @@ function VersusMatchView({
   useEffect(() => {
     htOpened.current = false;
     htApplied.current = false;
+    setHtResolved(false);
     setHtHold(false);
     setHtView(null);
   }, [matchSeed, auction]);
@@ -1527,6 +1633,8 @@ function VersusMatchView({
       const ms = Math.max(0, Date.now() - start - heldMs.current);
       if (ms >= htFilmMs && !htOpened.current) {
         htOpened.current = true;
+        const raw = Date.now() - start - heldMs.current;
+        if (raw > htFilmMs) heldMs.current += raw - htFilmMs;
         setHtHold(true);
         void halftimeOpen(roomId, generation, "h2h", "host", "guest").then(setHtView).catch(() => {});
       }
@@ -1550,6 +1658,8 @@ function VersusMatchView({
   useEffect(() => {
     if (!auction || !htView?.locked || htApplied.current) return;
     htApplied.current = true;
+    const raw = Date.now() - start - heldMs.current;
+    if (raw > htFilmMs) heldMs.current += raw - htFilmMs;
     const preview = simulateAuctionMatch(simHomeSquad, simAwaySquad, matchSeed, {
       halftime: defaultAuctionHalftime(),
     });
@@ -1565,12 +1675,16 @@ function VersusMatchView({
       /* total derived from result prop on next parent render */
     }
     setHtHold(false);
-  }, [auction, htView, simHomeSquad, simAwaySquad, matchSeed, onVersusResolved, me, total]);
+    setHtResolved(true);
+  }, [auction, htView, simHomeSquad, simAwaySquad, matchSeed, onVersusResolved, me, start, htFilmMs]);
+
+  useVersusHalftimePause(htHold, htFilmMs, start, heldMs);
 
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
   useEffect(() => {
     if (activePen !== null) return;
+    if (auction && !htResolved) return;
     const award = film.beats.find((b) => b.moment.type === "pen-award");
     const left = (award ? award.start : film.end + FULL_TIME_HOLD_MS) + start + heldMs.current - Date.now();
     const timer = setTimeout(
@@ -1578,7 +1692,7 @@ function VersusMatchView({
       Math.max(0, left),
     );
     return () => clearTimeout(timer);
-  }, [film, activePen, start]);
+  }, [film, activePen, start, auction, htResolved]);
 
   const penEvent = activePen !== null ? events[activePen] : null;
   const attackMp: "host" | "guest" =
@@ -1645,6 +1759,25 @@ function VersusMatchView({
     htView?.openedAt != null
       ? Math.ceil((htView.openedAt + htView.pickMs - Date.now()) / 1000)
       : 10;
+
+  const isHost = room.host_device === device;
+  useAiHalftimeHost({
+    isHost,
+    room,
+    matchKey: "h2h",
+    homeSide: "host",
+    awaySide: "guest",
+    windowOpen: Boolean(auction && htHold && htView),
+    locked: Boolean(htView?.locked),
+  });
+  useAiLivePenaltyHost({
+    room,
+    hostDevice: device,
+    eventIndex: activePen ?? -1,
+    attackSide: penAttack ?? attackMp,
+    guestSquad: simAwaySquad,
+    active: activePen !== null && penEvent?.kind === "pen-award",
+  });
 
   return (
     <div>
@@ -1756,7 +1889,8 @@ function VersusEnd({
   useEffect(() => {
     let cancelled = false;
     const save = async () => {
-      if (savedRef.current || !record.guestDevice || cancelled) return;
+      if (savedRef.current || !record.guestDevice || cancelled || isAiDevice(record.guestDevice))
+        return;
       savedRef.current = true;
       const response = await recordMatch({ ...record, guestDevice: record.guestDevice });
       if (!response.error) {

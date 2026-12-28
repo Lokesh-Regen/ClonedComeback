@@ -34,6 +34,13 @@ import {
   openGuestSeats,
   roomAuctionPlayerCount,
 } from "@/lib/auctionRoom";
+import {
+  aiDeviceForSeat,
+  aiDisplayNameForSeat,
+  isAiDevice,
+  canAddAiToSeat,
+  type GuestSeat,
+} from "@/lib/aiOpponent";
 
 export type LocalPlayer = {
   id: string;
@@ -343,6 +350,27 @@ export function localJoinRoom(code: string, device: string, name: string) {
   if (!seat) return { status: "error" as const, message: "That room is already full." };
   room[`${seat}_device`] = device;
   room[`${seat}_name`] = name.trim().slice(0, 16);
+  if (seat === "guest") room.guest_seen_at = now();
+  room.updated_at = now();
+  save(store);
+  return { status: "ok" as const, room };
+}
+
+export function localFillWithAi(roomId: string, hostDevice: string, seat: GuestSeat) {
+  const store = load();
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room || room.host_device !== hostDevice) {
+    return { status: "error" as const, message: "Only the host can add AI opponents." };
+  }
+  if (!canAddAiToSeat(room, seat)) {
+    return { status: "error" as const, message: "That seat is not available for AI." };
+  }
+  const dev = room[`${seat}_device`];
+  if (dev && !isAiDevice(dev)) {
+    return { status: "error" as const, message: "A player has already joined." };
+  }
+  room[`${seat}_device`] = aiDeviceForSeat(seat);
+  room[`${seat}_name`] = aiDisplayNameForSeat(seat);
   if (seat === "guest") room.guest_seen_at = now();
   room.updated_at = now();
   save(store);

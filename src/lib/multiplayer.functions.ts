@@ -5,6 +5,13 @@ import { generateUclDraft } from "@/game/ucl/adapter";
 import { createAuctionState } from "@/game/auction";
 import { seedFrom } from "@/game/versus";
 import { auctionSideForDevice, isCupRoom, openGuestSeats } from "@/lib/auctionRoom";
+import {
+  aiDeviceForSeat,
+  aiDisplayNameForSeat,
+  canAddAiToSeat,
+  isAiDevice,
+  type GuestSeat,
+} from "@/lib/aiOpponent";
 import type { Tables } from "@/integrations/supabase/types";
 import {
   localCreateRoom,
@@ -12,6 +19,7 @@ import {
   localGetRoom,
   localGetShootout,
   localJoinRoom,
+  localFillWithAi,
   localLeaveCup,
   localPickGeneration,
   localRecordGeneration,
@@ -138,6 +146,46 @@ async function leaveCup(client: Admin, room: Tables<"mp_rooms">, device: string)
   await client.from("mp_rooms").update(changes[side]).eq("id", room.id).eq("status", "lobby");
   return { status: "ok", room };
 }
+
+const guestSeat = z.enum(["guest", "seat2", "seat3"]);
+
+export const fillWithAiServer = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z.object({ room: roomId, device: deviceId, seat: guestSeat }).parse(data),
+  )
+  .handler(async ({ data }) => {
+    const seat = data.seat as GuestSeat;
+    if (useLocalMultiplayer()) {
+      return localFillWithAi(data.room, data.device, seat);
+    }
+    const client = await admin();
+    const { data: room } = await client.from("mp_rooms").select("*").eq("id", data.room).maybeSingle();
+    if (!room || room.host_device !== data.device) {
+      return { status: "error", message: "Only the host can add AI opponents." };
+    }
+    if (!canAddAiToSeat(room, seat)) {
+      return { status: "error", message: "That seat is not available for AI." };
+    }
+    const dev = room[`${seat}_device` as keyof typeof room] as string | null;
+    if (dev && !isAiDevice(dev)) {
+      return { status: "error", message: "A player has already joined." };
+    }
+    const seatPatch: Record<string, string | null> = {
+      [`${seat}_device`]: aiDeviceForSeat(seat),
+      [`${seat}_name`]: aiDisplayNameForSeat(seat),
+    };
+    if (seat === "guest") seatPatch.guest_seen_at = new Date().toISOString();
+    const { data: updated, error } = await client
+      .from("mp_rooms")
+      .update(seatPatch)
+      .eq("id", room.id)
+      .eq("status", "lobby")
+      .is(`${seat}_device`, null)
+      .select("*")
+      .maybeSingle();
+    if (error || !updated) return { status: "error", message: "Unable to add AI opponents." };
+    return { status: "ok", room: updated };
+  });
 
 export const joinRoomServer = createServerFn({ method: "POST" })
   .inputValidator((data) =>

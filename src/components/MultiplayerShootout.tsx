@@ -21,8 +21,11 @@ import { InteractiveGoal } from "@/components/InteractiveGoal";
 import { Shell } from "@/components/GameUI";
 import { Button } from "@/components/ui/button";
 import { Rating } from "@/components/GameUI";
+import { useAiShootoutHost } from "@/hooks/useAiShootoutHost";
+import type { Room } from "@/lib/multiplayer";
 
 type Props = {
+  room: Room;
   roomId: string;
   generation: number;
   device: string;
@@ -40,6 +43,7 @@ function player(id: string) {
 }
 
 export function MultiplayerShootout({
+  room,
   roomId,
   generation,
   device,
@@ -51,6 +55,7 @@ export function MultiplayerShootout({
   ucl = false,
   onComplete,
 }: Props) {
+  useAiShootoutHost({ room, hostDevice: device, guestSquad: oppSquad });
   const [view, setView] = useState<ShootoutView | null>(null);
   const [oppOnline, setOppOnline] = useState(true);
   const [order, setOrder] = useState<string[]>(() => defaultPenaltyOrder(mySquad));

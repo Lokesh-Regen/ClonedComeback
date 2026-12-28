@@ -12,6 +12,11 @@
 
 No packages were added.
 
+## Multiplayer AI & half-time (Dec 28 evening)
+
+- **Play with AI:** per empty lobby seat **Add AI** (host only, before start). Auction AI bids on team strength/chemistry with budget reserves; draft AI optimises rating + chem.
+- **Auction half-time:** film clock now pauses during the picker; second half replays after locked choices instead of jumping to full time.
+
 ## Auction XI engine (Dec 28)
 
 - Match simulation for Auction only: card-stat team rating, 15-minute blocks, SHO vs REF chances, auction penalties, half-time picks (`diagnostics.auction`). See [docs/AUCTION_XI_SIM_UPGRADE.md](docs/AUCTION_XI_SIM_UPGRADE.md). Run `drizzle/migrations/0007_mp_halftime.sql` in Supabase for online half-time sync.
@@ -59,7 +64,7 @@ No packages were added.
 - Career clubs for all 110 players were checked against Wikipedia on 27 December 2026. This changes some chemistry links.
 - Six FIFA-style stats on each card. They are estimates for display only and do not affect matches.
 - Correct photos for Emiliano Martínez, Frank Lampard and David Beckham, plus 56 new club badges.
-- Messi is 93 overall in the auction (was 92). Classic and UCL ratings are unchanged.
+- Messi and Cristiano Ronaldo are both 93 overall in the auction. Classic and UCL ratings are unchanged.
 
 ## Live 2D match
 

@@ -35,6 +35,8 @@ import {
   type Room,
 } from "@/lib/multiplayer";
 import type { HalftimeView } from "@/lib/halftime.functions";
+import { useAiHalftimeHost } from "@/hooks/useAiHalftimeHost";
+import { useCupHalftimeSlip } from "@/hooks/useHalftimeFilmPause";
 
 type Names = Record<AuctionSide, string>;
 type Loaded = { state: AuctionState; side: AuctionSide; offset: number };
@@ -253,20 +255,34 @@ function CupMatchView({
   const [htHold, setHtHold] = useState(false);
   const htOpened = useRef(false);
   const htApplied = useRef(false);
+  const htSlipMs = useRef(0);
+  const [htResolved, setHtResolved] = useState(false);
   const matchKey = `cup:${matchIndex}`;
   const matchSeed = cupMatchSeed(roomSeed, matchIndex);
 
+  useEffect(() => {
+    htOpened.current = false;
+    htApplied.current = false;
+    htSlipMs.current = 0;
+    setHtResolved(false);
+    setHtHold(false);
+    setHtView(null);
+  }, [matchIndex, matchSeed, room.generation]);
+
+  useCupHalftimeSlip(htHold, htSlipMs);
+
   const filmClock = useCallback(() => {
-    let raw = Math.min(film.end, Math.max(0, clock() - match.start));
+    let raw = Math.min(film.end, Math.max(0, clock() - match.start - htSlipMs.current));
     if (htHold) raw = Math.min(raw, htFilmMs);
     return raw;
   }, [film, clock, match, htHold, htFilmMs]);
 
   useEffect(() => {
     const tick = () => {
-      const ms = Math.min(film.end, Math.max(0, clock() - match.start));
+      const ms = Math.min(film.end, Math.max(0, clock() - match.start - htSlipMs.current));
       if (ms >= htFilmMs && !htOpened.current) {
         htOpened.current = true;
+        if (ms > htFilmMs) htSlipMs.current += ms - htFilmMs;
         setHtHold(true);
         void halftimeOpen(room.id, room.generation, matchKey, match.home, match.away)
           .then(setHtView)
@@ -305,13 +321,27 @@ function CupMatchView({
     const merged = { ...resolved, events: mergeHalftimeEvents(preview, resolved) };
     onResult(matchIndex, merged);
     setEvents(fromPerspective(merged, view).events);
+    const ms = Math.min(film.end, Math.max(0, clock() - match.start - htSlipMs.current));
+    if (ms > htFilmMs) htSlipMs.current += ms - htFilmMs;
     setHtHold(false);
-  }, [htView, state.squads, match, matchSeed, matchIndex, onResult, view]);
+    setHtResolved(true);
+  }, [htView, state.squads, match, matchSeed, matchIndex, onResult, view, clock, film.end, htFilmMs]);
 
   const htSecondsLeft =
     htView?.openedAt != null
       ? Math.ceil((htView.openedAt + htView.pickMs - Date.now()) / 1000)
       : 10;
+
+  const isHost = room.host_device === getDeviceId();
+  useAiHalftimeHost({
+    isHost,
+    room,
+    matchKey,
+    homeSide: match.home,
+    awaySide: match.away,
+    windowOpen: Boolean(htHold && htView),
+    locked: Boolean(htView?.locked),
+  });
 
   return (
     <Shell wide>

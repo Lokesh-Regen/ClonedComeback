@@ -13,6 +13,7 @@ import {
 import { uclStrengthOf } from "./ucl/adapter";
 import { opportunityMultiplier, traitConversion } from "./ucl/traits";
 import { UCL_OPPORTUNITY_MULTIPLIER } from "./ucl/calibration";
+import { simulationGoalLine } from "./goalCalls";
 import { type AuctionSimulationOptions, simulateAuctionVersus } from "./auction/auctionSim";
 
 export type { AuctionHalftimeMood } from "./auction/simConstants";
@@ -279,16 +280,19 @@ export function simulateVersus(
       add(m, "free-kick", "🎯", s, `${p.name} curls a free kick over the wall and in!`, p.id);
     else if (style < 0.24)
       add(m, "long-range", "💥", s, `${p.name} lets fly from 25 yards — unstoppable!`, p.id);
-    else
+    else {
+      const body = simulationGoalLine(p.name, rnd, () =>
+        GOAL_TEXT[Math.floor(rnd() * GOAL_TEXT.length)](p.name),
+      );
       add(
         m,
         "goal",
         "⚽",
         s,
-        GOAL_TEXT[Math.floor(rnd() * GOAL_TEXT.length)](p.name) +
-          (assist ? ` Assist: ${assist.name}.` : ""),
+        body + (assist ? ` Assist: ${assist.name}.` : ""),
         p.id,
       );
+    }
   };
 
   const runPeriod = (from: number, to: number) => {

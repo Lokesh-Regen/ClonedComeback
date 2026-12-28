@@ -7,6 +7,7 @@ import {
   startDraftServer,
   submitPickServer,
   rematchServer,
+  fillWithAiServer,
 } from "@/lib/multiplayer.functions";
 import {
   auctionBidServer,
@@ -128,6 +129,22 @@ export async function createRoom(
     return { room: normalize(res.room) };
   }
   return { error: failure };
+}
+
+export async function fillWithAi(
+  roomId: string,
+  seat: "guest" | "seat2" | "seat3",
+): Promise<{ room?: Room; error?: string }> {
+  let res: RpcResult;
+  try {
+    res = (await fillWithAiServer({
+      data: { room: roomId, device: getDeviceId(), seat },
+    })) as unknown as RpcResult;
+  } catch {
+    return { error: "Could not add AI opponents." };
+  }
+  if (res.status !== "ok" || !res.room) return { error: res.message ?? "Could not add AI opponents." };
+  return { room: normalize(res.room) };
 }
 
 export async function joinRoom(
@@ -282,6 +299,49 @@ export async function halftimeChoose(
     data: { room, device: getDeviceId(), generation, matchKey, homeSide, awaySide, choice },
   });
 }
+
+export async function halftimeChooseAs(
+  device: string,
+  room: string,
+  generation: number,
+  matchKey: string,
+  homeSide: AuctionSide,
+  awaySide: AuctionSide,
+  choice: AuctionHalftimeMood,
+) {
+  return halftimeChooseServer({
+    data: { room, device, generation, matchKey, homeSide, awaySide, choice },
+  });
+}
+
+export const auctionBidAs = (
+  device: string,
+  room: string,
+  generation: number,
+  bid: { lot: string; seen: number; raise: 1 | 5 | 10 },
+) =>
+  auctionCall(
+    () => auctionBidServer({ data: { room, device, generation, ...bid } }),
+    "AI bid did not get through.",
+  );
+
+export const auctionSkipAs = (device: string, room: string, generation: number, lot: string) =>
+  auctionCall(
+    () => auctionSkipServer({ data: { room, device, generation, lot } }),
+    "AI skip did not get through.",
+  );
+
+export const auctionPlaceAs = (device: string, room: string, generation: number, slot: SlotId) =>
+  auctionCall(
+    () => auctionPlaceServer({ data: { room, device, generation, slot } }),
+    "AI could not place the player.",
+  );
+
+export const auctionTakeLotAs = (device: string, room: string, generation: number, slot: SlotId) =>
+  auctionCall(
+    () => auctionTakeLotServer({ data: { room, device, generation, slot } }),
+    "AI could not take the player.",
+  );
 
 export async function restartAuction(room: Room): Promise<{ room?: Room; error?: string }> {
   const failure = "Could not start a new auction.";

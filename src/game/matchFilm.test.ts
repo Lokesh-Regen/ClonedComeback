@@ -44,9 +44,9 @@ describe("goal calls", () => {
     expect([...GOAL_CALL_NAMES, ...SAVE_CALL_NAMES].filter((n) => !names.has(n))).toEqual([]);
   });
 
-  it("rates Messi just above Ronaldo in the auction", () => {
+  it("rates Messi and Ronaldo the same in the auction", () => {
     const ovr = (n: string) => AUCTION_MASTER_POOL.find((p) => p.name === n)!.ovr;
-    expect(ovr("Lionel Messi") - ovr("Cristiano Ronaldo")).toBe(1);
+    expect(ovr("Lionel Messi")).toBe(ovr("Cristiano Ronaldo"));
   });
 });
 

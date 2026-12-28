@@ -26,13 +26,20 @@ import { auctionSeatNames } from "@/lib/auctionRoom";
 import { SLOTS, type SlotId, type Squad } from "@/game/engine";
 import {
   auctionBid,
+  auctionBidAs,
   auctionPlace,
+  auctionPlaceAs,
   auctionSkip,
+  auctionSkipAs,
   auctionTakeLot,
+  auctionTakeLotAs,
   fetchAuctionSnapshot,
+  getDeviceId,
   type AuctionUpdate,
   type Room,
 } from "@/lib/multiplayer";
+import { aiAuctionCommand, aiAuctionRoomSeed } from "@/game/ai/auctionMove";
+import { aiDeviceForSide, roomHasAiOpponent } from "@/lib/aiOpponent";
 
 const RAISES = [1, 5, 10] as const;
 type Raise = (typeof RAISES)[number];
@@ -316,6 +323,51 @@ export function MultiplayerAuction({
       document.removeEventListener("visibilitychange", now);
     };
   }, [refresh]);
+
+  const aiHost = room.host_device === getDeviceId() && roomHasAiOpponent(room);
+  const aiStepping = useRef(false);
+  useEffect(() => {
+    if (!aiHost) return;
+    let stop = false;
+    const seed = aiAuctionRoomSeed(room.id, room.generation);
+    const tick = async () => {
+      if (stop || aiStepping.current || sending.current) return;
+      const snap = confirmed.current;
+      if (!snap) return;
+      const seats = auctionSeats(playerCountOf(snap));
+      for (const aiSide of seats) {
+        const dev = aiDeviceForSide(room, aiSide);
+        if (!dev) continue;
+        const cmd = aiAuctionCommand(snap, aiSide, seed);
+        if (!cmd) continue;
+        aiStepping.current = true;
+        try {
+          if (cmd.kind === "bid") {
+            await auctionBidAs(dev, room.id, room.generation, {
+              lot: cmd.lot,
+              seen: cmd.seen,
+              raise: cmd.raise,
+            });
+          } else if (cmd.kind === "skip") {
+            await auctionSkipAs(dev, room.id, room.generation, cmd.lot);
+          } else if (cmd.kind === "place") {
+            await auctionPlaceAs(dev, room.id, room.generation, cmd.slot);
+          } else if (cmd.kind === "take") {
+            await auctionTakeLotAs(dev, room.id, room.generation, cmd.slot);
+          }
+          await refresh();
+        } finally {
+          aiStepping.current = false;
+        }
+        break;
+      }
+    };
+    const id = setInterval(() => void tick(), 500);
+    return () => {
+      stop = true;
+      clearInterval(id);
+    };
+  }, [aiHost, room, refresh]);
 
   // Ask for the result the moment the countdown ends instead of waiting for the next poll.
   const lotEndsAt = state?.lotEndsAt;

@@ -172,3 +172,17 @@ export function goalCall(name: string | undefined): { title: string; fx: GoalFx;
 
 export const saveCall = (name: string | undefined) =>
   (name && SAVE_CALLS[name]) || "What a save!";
+
+/** Match event feed when Cristiano Ronaldo scores (Auction / head-to-head sim). */
+export const CRISTIANO_RONALDO_SIM_GOALS = [
+  "Suiiii, one chance, bang!",
+  "Built different.",
+] as const;
+
+export function simulationGoalLine(scorerName: string, rnd: () => number, genericPick: () => string): string {
+  if (scorerName === "Cristiano Ronaldo") {
+    const line = CRISTIANO_RONALDO_SIM_GOALS[Math.floor(rnd() * CRISTIANO_RONALDO_SIM_GOALS.length)]!;
+    return `${line} ${scorerName}.`;
+  }
+  return genericPick();
+}

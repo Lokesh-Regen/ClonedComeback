@@ -141,7 +141,7 @@ export const AUCTION_CATALOG: AuctionCatalogRow[] = [
 
   // RW ×10
   { slot: "RW", tier: "excellent", name: "Lionel Messi", nation: "Argentina", positions: ["RW"], ovr: 93, club: "Barcelona", season: "2011/12", clubs: ["barcelona", "paris_saint_germain", "inter_miami"], now: "inter_miami" },
-  { slot: "RW", tier: "legendary", name: "Cristiano Ronaldo", nation: "Portugal", positions: ["ST", "LW"], ovr: 92, club: "Real Madrid", season: "2013/14", clubs: ["sporting_cp", "manchester_united", "real_madrid", "juventus", "al_nassr"], now: "al_nassr" },
+  { slot: "RW", tier: "legendary", name: "Cristiano Ronaldo", nation: "Portugal", positions: ["ST", "LW"], ovr: 93, club: "Real Madrid", season: "2013/14", clubs: ["sporting_cp", "manchester_united", "real_madrid", "juventus", "al_nassr"], now: "al_nassr" },
   { slot: "RW", tier: "excellent", name: "Mohamed Salah", nation: "Egypt", positions: ["RW"], ovr: 86, club: "Liverpool", season: "2018/19", clubs: ["al_mokawloon", "basel", "chelsea", "fiorentina", "roma", "liverpool", "trabzonspor"], now: "trabzonspor" },
   { slot: "RW", tier: "good", name: "David Beckham", nation: "England", positions: ["RW"], ovr: 87, club: "Manchester United", season: "1998/99", clubs: ["manchester_united", "real_madrid", "la_galaxy", "ac_milan", "paris_saint_germain"], now: "retired" },
   { slot: "RW", tier: "good", name: "Arjen Robben", nation: "Netherlands", positions: ["RW"], ovr: 88, club: "Bayern Munich", season: "2012/13", clubs: ["groningen", "psv", "chelsea", "real_madrid", "bayern_munich"], now: "retired" },
