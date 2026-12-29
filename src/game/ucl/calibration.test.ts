@@ -37,8 +37,9 @@ describe("measured UCL-only chance creation", () => {
       expect(result).toEqual(simulateVersus(home, away, seed));
       hash.update(JSON.stringify(result));
     }
+    // Updated 2026-12-29 for new goal wording. Without the text, all 2,000 results still match the old engine.
     expect(hash.digest("hex")).toBe(
-      "ed2664f5d1fe949c89b79a6f82d33f8a26d3dd55ffd3cf3156e830255c32db56",
+      "d9c15518c80eba8e41941b490534c63ba6f09ee07e9436a12628bb43532cb8d4",
     );
   });
 

@@ -11,11 +11,13 @@ import {
   auctionPlayerNow,
   boxStyle,
   portraitImageStyle,
+  type AuctionClub,
   type AuctionPlayer,
   type AuctionTier,
+  type PortraitFocus,
 } from "@/game/auction";
 
-const CARD_BG: Record<AuctionTier, string> = {
+export const CARD_BG: Record<AuctionTier, string> = {
   legendary: "/assets/auction/cards/legendary.png",
   excellent: "/assets/auction/cards/excellent.png",
   good: "/assets/auction/cards/good.png",
@@ -28,10 +30,15 @@ const SIZE = {
 } as const;
 
 /** Text colours, and the plate behind "Retired" (it covers the shield printed on the red card). */
-const TIER_INK: Record<
-  AuctionTier,
-  { ovr: string; pos: string; name: string; stat: string; plate: string; shadow: string }
-> = {
+export type CardInk = {
+  ovr: string;
+  pos: string;
+  name: string;
+  stat: string;
+  plate: string;
+  shadow: string;
+};
+export const TIER_INK: Record<AuctionTier, CardInk> = {
   legendary: {
     ovr: "text-[#5c4314]",
     pos: "text-[#6d5019]",
@@ -70,27 +77,44 @@ const TIER_INK: Record<
  * Everything on the card is sized in cqw (1% of the card's width), so rating, photo and
  * stats keep their places on the printed template at any size.
  */
-export function AuctionPlayerCard({
-  player,
-  size = "md",
+export function CardFace({
+  art,
+  ink,
+  rating,
+  position,
+  nation,
+  club,
+  noClub,
+  portrait,
+  name,
+  fullName,
+  stats,
+  className,
 }: {
-  player: AuctionPlayer;
-  size?: keyof typeof SIZE;
+  /** The printed template: they all share one geometry. */
+  art: string;
+  ink: CardInk;
+  rating: number;
+  position: string;
+  nation: string;
+  club: AuctionClub | null;
+  /** What to say in the badge's place, such as "Retired". */
+  noClub: string;
+  portrait?: { src: string; focus: PortraitFocus };
+  name: string;
+  fullName: string;
+  stats: { label: string; value: number }[];
+  className: string;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const layout = AUCTION_CARD_LAYOUT[player.tier];
-  const ink = TIER_INK[player.tier];
-  const surname = auctionCardSurname(player.name);
-  const now = auctionPlayerNow(player);
-  const focus = PORTRAIT_FOCUS[player.careerProfileId];
-  const stats = auctionCardStatRows(player);
+  const layout = AUCTION_CARD_LAYOUT.legendary;
 
   return (
     <div
-      className={`relative aspect-[746/1055] shrink-0 self-start select-none font-display [container-type:inline-size] ${SIZE[size]}`}
+      className={`relative aspect-[746/1055] shrink-0 self-start select-none font-display [container-type:inline-size] ${className}`}
     >
       <img
-        src={asset(CARD_BG[player.tier])}
+        src={asset(art)}
         alt=""
         draggable={false}
         className="pointer-events-none absolute inset-0 h-full w-full"
@@ -100,28 +124,26 @@ export function AuctionPlayerCard({
         className={`absolute flex flex-col items-center justify-between font-bold leading-none ${ink.shadow}`}
         style={boxStyle(layout.rating)}
       >
-        <span className={`text-[17cqw] leading-[0.8] tabular-nums ${ink.ovr}`}>{player.ovr}</span>
-        <span className={`text-[8cqw] leading-[0.8] ${ink.pos}`}>
-          {player.positions[0] ?? player.slotGroup}
-        </span>
+        <span className={`text-[17cqw] leading-[0.8] tabular-nums ${ink.ovr}`}>{rating}</span>
+        <span className={`text-[8cqw] leading-[0.8] ${ink.pos}`}>{position}</span>
       </div>
 
       <div className="absolute overflow-hidden" style={boxStyle(layout.flag)}>
-        <Flag nation={player.nation} className="h-full w-full object-cover" />
+        <Flag nation={nation} className="h-full w-full object-cover" />
       </div>
 
       <div
         className="absolute flex items-center justify-center"
         style={boxStyle(layout.crest)}
-        title={now.club ? `Plays for ${now.label}` : now.label}
+        title={club ? club.displayName : noClub}
       >
-        {now.club ? (
-          <ClubBadge club={now.club} size="14.5cqw" />
+        {club ? (
+          <ClubBadge club={club} size="14.5cqw" />
         ) : (
           <span
             className={`w-full border-y py-[1.4cqw] text-center text-[6.6cqw] font-bold uppercase leading-[0.95] ${ink.plate} ${ink.stat}`}
           >
-            {now.label}
+            {noClub}
           </span>
         )}
       </div>
@@ -130,13 +152,13 @@ export function AuctionPlayerCard({
         className="absolute overflow-hidden"
         style={{ ...boxStyle(layout.portrait), clipPath: AUCTION_PORTRAIT_CLIP }}
       >
-        {focus && failedSrc !== player.portraitAsset ? (
+        {portrait && failedSrc !== portrait.src ? (
           <img
-            src={asset(player.portraitAsset)}
+            src={asset(portrait.src)}
             alt=""
-            onError={() => setFailedSrc(player.portraitAsset)}
+            onError={() => setFailedSrc(portrait.src)}
             className="absolute max-w-none"
-            style={portraitImageStyle(focus)}
+            style={portraitImageStyle(portrait.focus)}
             draggable={false}
           />
         ) : null}
@@ -144,12 +166,12 @@ export function AuctionPlayerCard({
 
       <div
         className={`absolute flex items-center justify-center text-center font-bold uppercase leading-none tracking-[0.04em] ${
-          surname.length > 11 ? "text-[6.4cqw]" : "text-[8.4cqw]"
+          name.length > 11 ? "text-[6.4cqw]" : "text-[8.4cqw]"
         } ${ink.name} ${ink.shadow}`}
         style={boxStyle(layout.ribbon)}
-        title={player.name}
+        title={fullName}
       >
-        {surname}
+        {name}
       </div>
 
       <dl
@@ -167,5 +189,32 @@ export function AuctionPlayerCard({
         ))}
       </dl>
     </div>
+  );
+}
+
+export function AuctionPlayerCard({
+  player,
+  size = "md",
+}: {
+  player: AuctionPlayer;
+  size?: keyof typeof SIZE;
+}) {
+  const now = auctionPlayerNow(player);
+  const focus = PORTRAIT_FOCUS[player.careerProfileId];
+  return (
+    <CardFace
+      art={CARD_BG[player.tier]}
+      ink={TIER_INK[player.tier]}
+      rating={player.ovr}
+      position={player.positions[0] ?? player.slotGroup}
+      nation={player.nation}
+      club={now.club}
+      noClub={now.label}
+      portrait={focus && { src: player.portraitAsset, focus }}
+      name={auctionCardSurname(player.name)}
+      fullName={player.name}
+      stats={auctionCardStatRows(player)}
+      className={SIZE[size]}
+    />
   );
 }

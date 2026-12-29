@@ -47,7 +47,7 @@ import {
 } from "@/lib/multiplayer";
 import type { HalftimeView } from "@/lib/halftime.functions";
 import { refreshHalftimeView, useAiHalftimeHost } from "@/hooks/useAiHalftimeHost";
-import { useCupHalftimeSlip } from "@/hooks/useHalftimeFilmPause";
+import { keepSame, secondHalfStartMs, useCupHalftimeSlip } from "@/hooks/useHalftimeFilmPause";
 
 type Names = Record<AuctionSide, string>;
 type Loaded = { state: AuctionState; side: AuctionSide; offset: number };
@@ -268,7 +268,7 @@ function CupMatchView({
       if (!htOpened.current) setEvents(auctionFirstHalfEvents(fromPerspective(match.result, view).events));
       return;
     }
-    setEvents(fromPerspective(match.result, view).events);
+    setEvents(keepSame(fromPerspective(match.result, view).events));
   }, [match.result, view, htResolved]);
   const total = useMemo(() => {
     const last = events.reduce((m, e) => Math.max(m, e.minute), 90);
@@ -281,6 +281,7 @@ function CupMatchView({
   const clientHtOpenedAt = useRef<number | null>(null);
   const applyHtView = useCallback(
     (server: HalftimeView | null) => {
+      if (htApplied.current) return;
       const local = loadHalftimeLocal(room.id, room.generation, matchKey);
       const playerSide = playing ? me : null;
       setHtView(
@@ -317,9 +318,10 @@ function CupMatchView({
 
   const filmClock = useCallback(() => {
     let raw = Math.min(film.end, Math.max(0, clock() - match.start - htSlipMs.current));
-    if (htHold) raw = Math.min(raw, htFilmMs);
+    // Nothing after 45' is known until both have picked.
+    if (!htResolved) raw = Math.min(raw, htFilmMs);
     return raw;
-  }, [film, clock, match, htHold, htFilmMs]);
+  }, [film, clock, match, htResolved, htFilmMs]);
 
   useEffect(() => {
     const tick = () => {
@@ -340,7 +342,7 @@ function CupMatchView({
   }, [clock, match, htFilmMs, room.id, room.generation, matchKey, match.home, match.away, film.end, applyHtView, refreshHt]);
 
   useEffect(() => {
-    if (!htOpened.current) return;
+    if (!htHold) return;
     refreshHt();
     const id = setInterval(refreshHt, 500);
     return () => clearInterval(id);
@@ -367,22 +369,24 @@ function CupMatchView({
     });
     const merged = { ...resolved, events: mergeHalftimeEvents(preview, resolved) };
     onResult(matchIndex, merged);
-    setEvents(fromPerspective(merged, view).events);
-    const ms = Math.min(film.end, Math.max(0, clock() - match.start - htSlipMs.current));
-    if (ms > htFilmMs) htSlipMs.current += ms - htFilmMs;
+    const next = fromPerspective(merged, view).events;
+    setEvents(next);
+    htSlipMs.current = clock() - match.start - secondHalfStartMs(next, us, them);
     setHtHold(false);
     setHtResolved(true);
-  }, [htLocked, htView, state.squads, match, matchSeed, matchIndex, onResult, view, clock, film.end, htFilmMs]);
+  }, [htLocked, htView, state.squads, match, matchSeed, matchIndex, onResult, view, clock, us, them]);
 
   const htSecondsLeft =
     htOpenedAt != null ? Math.ceil((htOpenedAt + htPickMs - Date.now()) / 1000) : 10;
 
+  const atBreak = events[events.length - 1];
   useAiHalftimeHost({
     room,
     matchKey,
     homeSide: match.home,
     awaySide: match.away,
     windowOpen: Boolean(htHold),
+    score: view === "home" ? [atBreak?.us ?? 0, atBreak?.them ?? 0] : [atBreak?.them ?? 0, atBreak?.us ?? 0],
     onView: refreshHt,
   });
 

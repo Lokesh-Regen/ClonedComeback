@@ -467,3 +467,16 @@ html[data-motion="off"] {
 .ucl-crest-light {
   filter: invert(1) brightness(1.6) saturate(0.4);
 }
+
+/* Best XI */
+.draft-pitch { background: repeating-linear-gradient(90deg, #26844a 0 10%, #227a43 10% 20%); }
+.draft-card { transition: transform 140ms var(--ease-out); }
+.draft-card:not(:disabled):active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .draft-card:not(:disabled):hover { transform: translateY(-4px); }
+}
+.draw-reel { animation: reel 1500ms var(--ease-out) both; }
+@keyframes reel {
+  from { transform: translateY(0); }
+  to { transform: translateY(-87.5%); }
+}

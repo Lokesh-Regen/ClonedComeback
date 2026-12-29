@@ -1,3 +1,4 @@
+import { suitOf } from "./suit";
 import { SHAPES, arrange, misfit } from "./tactics";
 import type {
   Command, OnPitch, Pattern, PlayerLine, REvent, RMatch, RPlayer, RPos, Setup, ShotStyle, Side,
@@ -177,6 +178,9 @@ export function simulate(
     stats[0].possession += share;
     stats[1].possession += 1 - share;
 
+    // Card stats, where the players have them: a plan works as well as the men it is given to.
+    const suits = on.map((list) => (list.length && list.every((x) => x.p.six) ? suitOf(list) : null));
+
     const chances: { side: Side; pattern: Pattern; xg: number; style: ShotStyle }[] = [];
     ([0, 1] as const).forEach((k) => {
       const o = (1 - k) as Side;
@@ -225,6 +229,9 @@ export function simulate(
         good *= 0.94;
       }
       often *= [0.78, 1, 1.26][me.mood]! * [0.8, 1, 1.18][foe.mood]!;
+      const [plan, block] = [suits[k], suits[o]];
+      if (plan) often *= Math.exp((plan[me.attack] - 80) * 0.011 + (plan[me.defence] - 80) * 0.002);
+      if (block) good *= Math.exp((80 - block[foe.defence]) * 0.009);
       const behind = score[o] - score[k];
       if (m > 70 && behind > 0) often *= 1.14;
 
@@ -299,7 +306,8 @@ export function simulate(
       );
       const keeper = on[o].find((x) => x.role === "GK");
       const wall = keeper ? clamp(Math.exp((83 - keeper.eff) / 26), 0.5, 1.9) : 2;
-      const skill = clamp(Math.exp((shooter.eff - 82) / 26), 0.45, 1.75) * (has(shooter.p, "f") ? 1.12 : 1);
+      const boot = shooter.p.six ? Math.exp((shooter.p.six[top.style === "header" ? 5 : 1]! - 84) / 60) : 1;
+      const skill = clamp(Math.exp((shooter.eff - 82) / 26), 0.45, 1.75) * (has(shooter.p, "f") ? 1.12 : 1) * boot;
       const chance =
         top.style === "penalty" ? clamp(0.76 * skill ** 0.25 * wall ** 0.3, 0.55, 0.92) : clamp(top.xg * skill * wall, 0.01, 0.75);
       stats[k].shots++;

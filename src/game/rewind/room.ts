@@ -160,15 +160,22 @@ export function joinRoom(room: RewindRoom, player: Omit<Player, "seen">, now: nu
   return { room: { ...room, players: [room.players[0], { ...player, seen: now }] } };
 }
 
-const set = <T,>(pair: [T, T], i: 0 | 1, v: T): [T, T] => (i === 0 ? [v, pair[1]] : [pair[0], v]);
+export const set = <T,>(pair: [T, T], i: 0 | 1, v: T): [T, T] => (i === 0 ? [v, pair[1]] : [pair[0], v]);
 
-const validTactics = (t: Tactics) => !!SHAPES[t.shape];
+export const validTactics = (t: Tactics) => !!SHAPES[t.shape];
 
 /** The first minute that has not been sent to anyone. */
-function landing(room: RewindRoom, now: number): Tick | null {
-  const t = now - room.kickoffAt! + AHEAD_MS + LANDING_MS;
-  const tick = simulateRoom(room).ticks.find((x) => x.start > t);
+export function landingTick(sim: Simulation, sinceKickoff: number): Tick | null {
+  const tick = sim.ticks.find((x) => x.start > sinceKickoff + AHEAD_MS + LANDING_MS);
   return tick?.phase === "play" ? tick : null;
+}
+const landing = (room: RewindRoom, now: number) => landingTick(simulateRoom(room), now - room.kickoffAt!);
+
+/** Several quick changes before the same minute count as one. Null when somebody will not stop. */
+export function withTactics(commands: Command[], side: Side, tick: Tick, t: Tactics): Command[] | null {
+  const rest = commands.filter((c) => !(c.kind === "tactics" && c.side === side && c.at === tick.i));
+  if (rest.length > 200) return null;
+  return [...rest, { side, at: tick.i, kind: "tactics", shape: t.shape, attack: t.attack, defence: t.defence, mood: t.mood }];
 }
 
 export function act(before: RewindRoom, seat: Seat, action: Action, ctx: Ctx): { room: RewindRoom; error?: string } {
@@ -223,11 +230,8 @@ export function act(before: RewindRoom, seat: Seat, action: Action, ctx: Ctx): {
       const tick = landing(room, ctx.now);
       if (!tick) return fail("Too late for a change.");
       if (!validTactics(action.tactics)) return fail("That plan is not valid.");
-      const { shape, attack, defence, mood } = action.tactics;
-      // Several quick changes before the same minute count as one.
-      const rest = room.commands.filter((c) => !(c.kind === "tactics" && c.side === side && c.at === tick.i));
-      if (rest.length > 200) return fail("Too many changes.");
-      return { room: { ...room, commands: [...rest, { side, at: tick.i, kind: "tactics", shape, attack, defence, mood }] } };
+      const commands = withTactics(room.commands, side, tick, action.tactics);
+      return commands ? { room: { ...room, commands } } : fail("Too many changes.");
     }
 
     case "again": {
@@ -239,7 +243,7 @@ export function act(before: RewindRoom, seat: Seat, action: Action, ctx: Ctx): {
 }
 
 /** Mark the player as present, but not on every single refresh. */
-export function touch(room: RewindRoom, seat: Seat, now: number): RewindRoom {
+export function touch<R extends Pick<RewindRoom, "players">>(room: R, seat: Seat, now: number): R {
   const me = room.players[seat]!;
   if (now - me.seen < SEEN_EVERY_MS) return room;
   const players: RewindRoom["players"] = [...room.players];
@@ -334,8 +338,19 @@ export function viewFor(room: RewindRoom, seat: Seat, since: number, now: number
     again: { me: room.again[seat], them: room.again[foe] },
   };
   if (!live) return view;
+  const { done, ...parts } = livePart(simulateRoom(room), room, side, since, now);
+  return { ...view, ...parts, phase: done ? "done" : view.phase };
+}
 
-  const sim = simulateRoom(room);
+/** The part of a view that belongs to a match being played. */
+export function livePart(
+  sim: Simulation,
+  room: Pick<RewindRoom, "setups" | "commands" | "kickoffAt">,
+  side: Side,
+  since: number,
+  now: number,
+): Pick<RewindView, "ticks" | "mine" | "result"> & { done: boolean } {
+  const view: ReturnType<typeof livePart> = { ticks: [], mine: null, result: null, done: false };
   const t = now - room.kickoffAt!;
   const sent = sim.ticks.filter((x) => x.start <= t + AHEAD_MS);
   view.ticks = sent.slice(Math.max(0, since)).map((tick, n) => {
@@ -349,19 +364,19 @@ export function viewFor(room: RewindRoom, seat: Seat, since: number, now: number
   const at = Math.max(0, sent.length - 1);
   const ahead = Math.min(sim.ticks.length - 1, at + 1);
   const latest = room.commands.some((c) => c.side === side && c.at > sent.length) ? ahead : at;
-  const sheet = sim.sheets[latest]![side!];
-  const used = new Set(room.setups[side!]!.xi);
+  const sheet = sim.sheets[latest]![side];
+  const used = new Set(room.setups[side]!.xi);
   for (const c of room.commands) if (c.side === side && c.kind === "sub") used.add(c.in);
   view.mine = {
-    energy: sim.energy[at]![side!].map(Math.round),
+    energy: sim.energy[at]![side].map(Math.round),
     tactics: plan(sheet),
     xi: sheet.xi,
-    subs: sim.subsUsed[latest]![side!],
+    subs: sim.subsUsed[latest]![side],
     pending: room.commands.filter((c) => c.side === side && c.at > sent.length),
     used: [...used],
   };
   if (t >= sim.end) {
-    view.phase = "done";
+    view.done = true;
     const last = sim.sheets.at(-1)!;
     view.result = {
       score: sim.score, pens: sim.pens, winner: sim.winner, minutes: sim.minutes,

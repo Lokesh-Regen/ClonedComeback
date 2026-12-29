@@ -12,7 +12,7 @@ const BELOW = 0.35;
 export const ratingOf = (form: number) =>
   Math.round(MIDDLE.rating + (form - MIDDLE.form) * (form >= MIDDLE.form ? ABOVE : BELOW));
 
-const formOf = (rating: number) =>
+export const formOf = (rating: number) =>
   MIDDLE.form + (rating - MIDDLE.rating) / (rating >= MIDDLE.rating ? ABOVE : BELOW);
 
 /** Lowest rating for a star, from the given year on: [year, rating, year, rating, ...]. */

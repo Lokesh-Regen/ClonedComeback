@@ -169,7 +169,7 @@ describe("league and knockout", () => {
     const cup = buildCup(squads, 4, seed);
     const [sf1, sf2] = cup.matches as [CupMatch, CupMatch];
     const flippedSide = sf2.winner === sf2.home ? sf2.away : sf2.home;
-    const penWinner = flippedSide === sf2.home ? "home" : "away";
+    const penWinner: "home" | "away" = flippedSide === sf2.home ? "home" : "away";
     const override = {
       ...sf2.result,
       shootout: { home: 5, away: 3, winner: penWinner } as const,

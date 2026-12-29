@@ -105,7 +105,7 @@ import {
 import { canAddAiToSeat, isAiDevice, type GuestSeat } from "@/lib/aiOpponent";
 import { aiDraftPick } from "@/game/ai/draftPick";
 import { refreshHalftimeView, useAiHalftimeHost } from "@/hooks/useAiHalftimeHost";
-import { useVersusHalftimePause } from "@/hooks/useHalftimeFilmPause";
+import { keepSame, secondHalfStartMs, useVersusHalftimePause } from "@/hooks/useHalftimeFilmPause";
 import { useAiLivePenaltyHost } from "@/hooks/useAiLivePenaltyHost";
 import { MultiplayerShootout } from "@/components/MultiplayerShootout";
 import { MultiplayerAuction } from "@/components/MultiplayerAuction";
@@ -618,7 +618,7 @@ function Menu({
           </button>
         </p>
 
-        <div className="glass-card mt-8 grid grid-cols-4 gap-1 rounded-lg p-1">
+        <div className="glass-card mt-8 grid grid-cols-3 gap-1 rounded-lg p-1 sm:grid-cols-5">
           {(
             [
               ["classic", "Classic"],
@@ -642,6 +642,12 @@ function Menu({
             className="grid place-items-center rounded-md py-2.5 text-center text-xs font-bold uppercase tracking-[0.04em] text-muted-foreground transition-colors hover:text-gold"
           >
             Rewind 90
+          </Link>
+          <Link
+            to="/bestxi"
+            className="grid place-items-center rounded-md py-2.5 text-center text-xs font-bold uppercase tracking-[0.04em] text-muted-foreground transition-colors hover:text-gold"
+          >
+            Best XI
           </Link>
         </div>
 
@@ -1668,6 +1674,7 @@ function VersusMatchView({
   const clientHtOpenedAt = useRef<number | null>(null);
   const applyHtView = useCallback(
     (server: HalftimeView | null) => {
+      if (htApplied.current) return;
       const local = loadHalftimeLocal(roomId, generation, "h2h");
       setHtView(
         mergeHalftimeView(server, local, clientHtOpenedAt.current, "host", "guest", mpSide),
@@ -1688,7 +1695,7 @@ function VersusMatchView({
       if (!htOpened.current) setEvents(auctionFirstHalfEvents(result.events));
       return;
     }
-    setEvents(result.events);
+    setEvents(keepSame(result.events));
   }, [result, auction, htResolved]);
 
   const total = useMemo(() => {
@@ -1711,10 +1718,11 @@ function VersusMatchView({
   const heldMs = useRef(0);
   const clock = useCallback(() => {
     const raw = Math.max(0, Date.now() - start - heldMs.current);
-  const t = htHold ? Math.min(raw, htFilmMs) : raw;
+    // Nothing after 45' is known until both have picked.
+    const t = auction && !htResolved ? Math.min(raw, htFilmMs) : raw;
     const stop = film.beats.find((b) => b.index === activePen || b.moment.type === "pen-award");
     return Math.min(t, film.end, stop ? stop.start : Infinity);
-  }, [film, activePen, start, htHold, htFilmMs]);
+  }, [film, activePen, start, auction, htResolved, htFilmMs]);
 
   useEffect(() => {
     htOpened.current = false;
@@ -1747,7 +1755,7 @@ function VersusMatchView({
   }, [auction, start, htFilmMs, roomId, generation, applyHtView, refreshHt]);
 
   useEffect(() => {
-    if (!auction || !htOpened.current) return;
+    if (!auction || !htHold) return;
     refreshHt();
     const id = setInterval(refreshHt, 500);
     return () => clearInterval(id);
@@ -1771,8 +1779,6 @@ function VersusMatchView({
   useEffect(() => {
     if (!auction || !htLocked || htApplied.current) return;
     htApplied.current = true;
-    const raw = Date.now() - start - heldMs.current;
-    if (raw > htFilmMs) heldMs.current += raw - htFilmMs;
     const preview = simulateAuctionMatch(simHomeSquad, simAwaySquad, matchSeed, {
       halftime: defaultAuctionHalftime(),
     });
@@ -1786,13 +1792,10 @@ function VersusMatchView({
     onVersusResolved?.(merged);
     const next = fromPerspective(merged, me);
     setEvents(next.events);
-    const extra = merged.extraTime || merged.shootout ? 120 : 90;
-    if (extra !== total) {
-      /* total derived from result prop on next parent render */
-    }
+    heldMs.current = Date.now() - start - secondHalfStartMs(next.events, us, them);
     setHtHold(false);
     setHtResolved(true);
-  }, [auction, htLocked, htView, simHomeSquad, simAwaySquad, matchSeed, onVersusResolved, me, start, htFilmMs]);
+  }, [auction, htLocked, htView, simHomeSquad, simAwaySquad, matchSeed, onVersusResolved, me, start, us, them]);
 
   useVersusHalftimePause(htHold, htFilmMs, start, heldMs);
 
@@ -1871,12 +1874,14 @@ function VersusMatchView({
     [mySquad],
   );
 
+  const atBreak = events[events.length - 1];
   useAiHalftimeHost({
     room,
     matchKey: "h2h",
     homeSide: "host",
     awaySide: "guest",
     windowOpen: Boolean(auction && htHold),
+    score: mpSide === "host" ? [atBreak?.us ?? 0, atBreak?.them ?? 0] : [atBreak?.them ?? 0, atBreak?.us ?? 0],
     onView: refreshHt,
   });
   useAiLivePenaltyHost({

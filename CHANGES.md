@@ -1,4 +1,4 @@
-# The Comeback: what changed (28 December 2026)
+# The Comeback: what changed (29 December 2026)
 
 ## How to use this copy
 
@@ -8,9 +8,33 @@
 
 4. **Before you deploy, update the database once.** Open the Supabase SQL editor and run the contents of `drizzle/migrations/0005_auction_seats.sql`. It adds five columns to `mp_rooms` and changes no existing data. Without it, two-player rooms still work, but three- and four-player rooms refuse to open and say why.
    For the new Rewind 90 mode, also run `drizzle/migrations/0006_rewind.sql` once. It adds one table, `mp_rewinds`, and touches nothing else. Without it, only Rewind 90 fails to open rooms.
+   For the new Best XI mode, run `drizzle/migrations/0008_bestxi.sql` once. It adds one table, `mp_bestxi`. For half-time in online auctions, run `0007_mp_halftime.sql` if you have not yet.
 5. Deploy as usual. Players only see these changes after that.
 
 No packages were added.
+
+## New mode: Best XI
+
+- `/bestxi`, linked beside Rewind 90 on the home page and in the versus menu. Two players.
+- The site draws a team for each player, always of the same kind: two leagues, two clubs or two countries. The host can also fix the kind.
+- 25 teams: 4 leagues, 12 clubs and 9 countries, with 966 players from every generation. A player of several clubs is in each of them.
+- Both draft at once on a split screen. Three cards of different positions, one tap, and he is in the eleven. A card whose position is taken says "Cannot pick". At least one card can always be picked. After 25 seconds the best card that fits is picked.
+- There is no chemistry. What counts is each player's own ability and how the plan suits those eleven players; the planning screen shows a number for every plan.
+- Club teams, countries and leagues each have their own card. Club cards show that club's badge; the others show the player's club today or "Retired".
+- Rules are in `src/game/bestxi/`, screens in `src/components/bestxi/`. Players and ratings are one line each in `src/game/bestxi/players.ts`. Ratings and the six stats are our estimates.
+- Who plays where today (`src/game/bestxi/now.ts`) comes from Wikipedia, December 2026.
+- Photos are freely licensed, mostly from Wikimedia Commons; credits are in `public/assets/bestxi/players/ATTRIBUTION.md`. Players without a free photo get a neutral figure (`NO_PHOTO` in `pool.ts`); add a picture and remove the name to replace it.
+
+## Smarter AI managers
+
+- They now value each lot by what it adds to their own team, keep enough money for the positions still open, look at what is left in the auction, and push up the price of players a rival needs.
+- Each manager has a style: some pay for stars, some for chemistry or value.
+- Tested over many simulated auctions: they beat the old AI in 78% of matches.
+
+## Half-time fix
+
+- After half-time the match could jump by up to 7.5 seconds, because the second film chose other slow-motion moments than the first. Both halves now meet exactly at 45'.
+- The game also stopped asking the server for half-time picks once they were in, and no longer rebuilds the match when nothing changed.
 
 ## Multiplayer AI & half-time (Dec 28 evening)
 

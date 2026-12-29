@@ -1,21 +1,26 @@
 import {
   AUCTION_PLAYER_BY_ID,
+  auctionSeats,
   canBid,
   canSkip,
   canTakeLotOnSlot,
+  playerCountOf,
   raiseBid,
+  slotAccepts,
+  type AuctionPlayer,
   type AuctionSide,
   type AuctionState,
 } from "@/game/auction";
 import type { SlotId } from "@/game/engine";
 import {
   aiAuctionPersona,
-  auctionLotMarginal,
   bestPlacementSlot,
   inPositionSlotsForLot,
+  lotSurplus,
   maxWillingBidEuros,
   pickBidRaise,
   slotsStillNeeded,
+  type AiMarket,
 } from "@/game/ai/auctionStrategy";
 import { seedFrom } from "@/game/versus";
 
@@ -30,10 +35,12 @@ export function aiAuctionCommand(
   state: AuctionState,
   side: AuctionSide,
   roomSeed: number,
+  /** AI-Pep, AI-Mou and so on: each shops in his own way. */
+  manager?: string | null,
 ): AiAuctionCommand {
   const lotId = state.pile[0] ?? "";
   const squad = state.squads[side];
-  const persona = aiAuctionPersona(roomSeed, side);
+  const persona = aiAuctionPersona(roomSeed, side, manager);
 
   const unplaced = state.unplaced[side];
   if (unplaced) {
@@ -54,7 +61,9 @@ export function aiAuctionCommand(
     }
 
     const budget = state.budgets[side];
-    const cap = maxWillingBidEuros(lot, squad, budget, persona);
+    const market = marketFor(state, side);
+    let cap = maxWillingBidEuros(lot, squad, budget, persona, market);
+    if (cap > 0 && state.highBid > 0) cap = pushRival(state, side, lot, cap, persona.spoil, market);
 
     if (state.highBidder === side && state.highBid > 0 && state.highBid <= cap) {
       if (canSkip(state, side)) return { kind: "skip", lot: lotId };
@@ -66,7 +75,7 @@ export function aiAuctionCommand(
       return null;
     }
 
-    const raise = pickBidRaise(state.highBid, cap, auctionLotMarginal(lotId, squad));
+    const raise = pickBidRaise(state.highBid, cap, lotSurplus(lot, squad, persona)?.points);
     if (raise) {
       const seen = state.highBid;
       const test = raiseBid(state, side, lotId, seen, raise);
@@ -84,6 +93,40 @@ export function aiAuctionCommand(
   }
 
   return null;
+}
+
+/** What anyone at the table can count: how many are left for each place, and who still has money. */
+function marketFor(state: AuctionState, side: AuctionSide): AiMarket {
+  const rivals = auctionSeats(playerCountOf(state)).filter(
+    (s) => s !== side && !state.skips[s] && slotsStillNeeded(state.squads[s]) > 0,
+  );
+  return {
+    left: (slot) => state.pile.filter((id) => slotAccepts(slot, AUCTION_PLAYER_BY_ID[id]!)).length,
+    rivalBudget: Math.max(0, ...rivals.map((s) => state.budgets[s])),
+  };
+}
+
+/** If the man in front wants the player more than we do, make him pay for it. */
+function pushRival(
+  state: AuctionState,
+  side: AuctionSide,
+  lot: AuctionPlayer,
+  cap: number,
+  spoil: number,
+  market: AiMarket,
+) {
+  const rival = state.highBidder;
+  if (!rival || rival === side) return cap;
+  const theirs = maxWillingBidEuros(
+    lot,
+    state.squads[rival],
+    state.budgets[rival],
+    aiAuctionPersona(0, rival),
+    market,
+  );
+  if (theirs <= cap) return cap;
+  const mine = state.budgets[side] - (slotsStillNeeded(state.squads[side]) - 1) * 4;
+  return Math.max(cap, Math.floor(Math.min(cap * (1 + spoil), theirs * 0.8, mine)));
 }
 
 export function aiAuctionRoomSeed(roomId: string, generation: number): number {

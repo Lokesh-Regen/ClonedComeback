@@ -1,4 +1,20 @@
 import { useEffect, type MutableRefObject } from "react";
+import type { MatchEvent } from "@/game/engine";
+import { buildFilm, filmMsAtMinute, type FilmTeam } from "@/game/matchFilm";
+
+/**
+ * Where the second half starts in the whole match's film. The first half alone may have shown
+ * different chances in slow motion, so its own 45' is not always the same moment: carrying on
+ * from there made play jump by several seconds.
+ */
+export const secondHalfStartMs = (events: MatchEvent[], us: FilmTeam, them: FilmTeam) =>
+  filmMsAtMinute(buildFilm(events, 90, us, them), 45);
+
+/** Keeps the old list when nothing changed, so the film is not built again. */
+export const keepSame =
+  <T>(next: T[]) =>
+  (prev: T[]): T[] =>
+    prev.length === next.length && JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
 
 /** While the HT picker is open, keep the head-to-head film from advancing past 45′. */
 export function useVersusHalftimePause(

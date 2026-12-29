@@ -294,11 +294,11 @@ describe("legacy persisted state", () => {
       skips: { host: false, guest: false },
       unplaced: { host: null, guest: null },
     };
-    const norm = normalizeAuctionState(legacy);
+    const norm = normalizeAuctionState(legacy as unknown as Parameters<typeof normalizeAuctionState>[0]);
     expect(norm.owned.seat2).toEqual([]);
     const bid = placeBid(norm, "host", 1);
-    expect(bid.ok).toBe(true);
-    const skipped = skipLot(bid.state!, "guest");
+    if (!bid.ok) throw new Error(bid.error);
+    const skipped = skipLot(bid.state, "guest");
     expect(skipped.ok).toBe(true);
   });
 });

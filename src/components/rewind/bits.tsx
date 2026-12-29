@@ -6,21 +6,43 @@ import { inkOn } from "@/components/rewind/scene";
 import { auctionCardSurname } from "@/game/auction/cardLayout";
 import { MATCHES } from "@/game/rewind/matches";
 import { ATTACKS, DEFENCES, MOODS, SHAPES, SHAPE_NAMES, misfit } from "@/game/rewind/tactics";
+import type { Suit } from "@/game/rewind/suit";
 import type { RPlayer, RTeam, Shape, Tactics } from "@/game/rewind/types";
 
-const DOUBLE = /(Mac Allister|Rui Costa|Kolo Muani|van der \S+|van Persie|dos Santos|Lo Celso|Ter Stegen)$/i;
+const DOUBLE =
+  /(Mac Allister|Rui Costa|Kolo Muani|van der \S+|van Persie|dos Santos|Lo Celso|Ter Stegen)$/i;
 const labels = new Map<RPlayer, string>();
 for (const { squad } of MATCHES.flatMap((m) => m.teams)) {
   const plain = squad.map((p) => DOUBLE.exec(p.name)?.[1] ?? auctionCardSurname(p.name));
   // Argentina have three players called Martínez: those get an initial, or their first name.
-  const short = squad.map((p, i) => (plain.filter((n) => n === plain[i]).length > 1 && p.name !== plain[i] ? `${p.name[0]}. ${plain[i]}` : plain[i]!));
-  squad.forEach((p, i) => labels.set(p, short.filter((n) => n === short[i]).length > 1 ? p.name.split(" ")[0]! : short[i]!));
+  const short = squad.map((p, i) =>
+    plain.filter((n) => n === plain[i]).length > 1 && p.name !== plain[i]
+      ? `${p.name[0]}. ${plain[i]}`
+      : plain[i]!,
+  );
+  squad.forEach((p, i) =>
+    labels.set(
+      p,
+      short.filter((n) => n === short[i]).length > 1 ? p.name.split(" ")[0]! : short[i]!,
+    ),
+  );
 }
-export const surname = (p: RPlayer) => labels.get(p) ?? p.name;
+export const surname = (p: RPlayer) => p.label ?? labels.get(p) ?? p.name;
 
 /** The page around every Rewind 90 screen. */
-export function Frame({ children, size = "md" }: { children: ReactNode; size?: "md" | "lg" | "xl" }) {
-  const width = { md: "max-w-md py-10", lg: "max-w-4xl py-6", xl: "max-w-6xl py-4" }[size];
+export function Frame({
+  children,
+  size = "md",
+}: {
+  children: ReactNode;
+  size?: "md" | "lg" | "xl" | "full";
+}) {
+  const width = {
+    md: "max-w-md py-10",
+    lg: "max-w-4xl py-6",
+    xl: "max-w-6xl py-4",
+    full: "max-w-[92rem] py-4",
+  }[size];
   return (
     <main className="theme-night relative min-h-screen">
       <StadiumBackdrop lamps={size === "md"} />
@@ -29,7 +51,57 @@ export function Frame({ children, size = "md" }: { children: ReactNode; size?: "
   );
 }
 
-export function Badge({ team, size = 48 }: { team: RTeam; size?: number }) {
+/** Leagues have no crest here: a shield with their letters. */
+function LeagueMark({
+  mark,
+  name,
+  kit,
+  size,
+}: {
+  mark: string;
+  name: string;
+  kit: readonly [string, string];
+  size: number;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      role="img"
+      aria-label={name}
+      className="shrink-0"
+    >
+      <path
+        d="M12 1 21.5 3.2V12.4C21.5 17.6 17.4 21 12 23.2 6.6 21 2.5 17.6 2.5 12.4V3.2Z"
+        fill={kit[0]}
+        stroke={kit[1]}
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <text
+        x="12"
+        y="15.4"
+        textAnchor="middle"
+        fill={kit[1]}
+        fontSize="10.5"
+        fontWeight="800"
+        className="font-display"
+      >
+        {mark}
+      </text>
+    </svg>
+  );
+}
+
+export function Badge({
+  team,
+  size = 48,
+}: {
+  team: Pick<RTeam, "name" | "crest" | "mark" | "kit">;
+  size?: number;
+}) {
+  if (team.mark) return <LeagueMark mark={team.mark} name={team.name} kit={team.kit} size={size} />;
   return team.crest ? (
     <Crest src={`/assets/clubs/${team.crest}.svg`} alt="" size={size} glow />
   ) : (
@@ -52,18 +124,27 @@ export function useCountdown(until: number | null, serverNow: () => number) {
 export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 function Segments<T extends string | number>({
-  title, value, options, onPick, disabled,
+  title,
+  value,
+  options,
+  onPick,
+  disabled,
+  suit,
 }: {
   title: string;
   value: T;
   options: { value: T; label: string }[];
   onPick: (v: T) => void;
   disabled?: boolean;
+  /** How well each choice suits these players. */
+  suit?: Partial<Record<T, number>>;
 }) {
   return (
     <div role="group" aria-label={title}>
       <p className="mb-1.5 text-[13px] font-semibold text-muted-foreground">{title}</p>
-      <div className={`grid gap-1 rounded-lg border border-border bg-background/50 p-1 ${options.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
+      <div
+        className={`grid gap-1 rounded-lg border border-border bg-background/50 p-1 ${options.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
+      >
         {options.map((o) => (
           <button
             key={o.value}
@@ -72,10 +153,27 @@ function Segments<T extends string | number>({
             disabled={disabled}
             onClick={() => onPick(o.value)}
             className={`min-h-11 rounded-md px-1 text-[13px] font-bold leading-tight transition-[background-color,color,scale] duration-150 active:scale-[0.97] disabled:opacity-60 ${
-              o.value === value ? "bg-gold text-primary-foreground" : "text-foreground/85 hover:bg-secondary"
+              o.value === value
+                ? "bg-gold text-primary-foreground"
+                : "text-foreground/85 hover:bg-secondary"
             }`}
           >
             {o.label}
+            {suit?.[o.value] !== undefined && (
+              <span
+                className={`mt-0.5 block font-display text-lg font-extrabold leading-none tabular-nums ${
+                  o.value === value
+                    ? ""
+                    : suit[o.value]! >= 84
+                      ? "text-[#7be39f]"
+                      : suit[o.value]! < 74
+                        ? "text-[#ff9a8f]"
+                        : "text-foreground"
+                }`}
+              >
+                {suit[o.value]}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -88,14 +186,20 @@ const pairs = <K extends string>(o: Record<K, { label: string }>) =>
 
 /** Formation, with the ball, without the ball, and how brave. */
 export function TacticsBoard({
-  value, onChange, disabled, hints = true,
+  value,
+  onChange,
+  disabled,
+  hints = true,
+  suit,
 }: {
   value: Tactics;
   onChange: (t: Tactics) => void;
   disabled?: boolean;
   hints?: boolean;
+  suit?: Suit;
 }) {
-  const hint = (text: string) => (hints ? <p className="mt-1.5 text-[13px] leading-snug text-muted-foreground">{text}</p> : null);
+  const hint = (text: string) =>
+    hints ? <p className="mt-1.5 text-[13px] leading-snug text-muted-foreground">{text}</p> : null;
   return (
     <div className="space-y-4">
       <div role="group" aria-label="Formation">
@@ -109,7 +213,9 @@ export function TacticsBoard({
               disabled={disabled}
               onClick={() => onChange({ ...value, shape })}
               className={`min-h-11 rounded-md font-display text-lg font-bold tabular-nums transition-[background-color,color,scale] duration-150 active:scale-[0.97] disabled:opacity-60 ${
-                shape === value.shape ? "bg-gold text-primary-foreground" : "text-foreground/85 hover:bg-secondary"
+                shape === value.shape
+                  ? "bg-gold text-primary-foreground"
+                  : "text-foreground/85 hover:bg-secondary"
               }`}
             >
               {shape}
@@ -118,11 +224,25 @@ export function TacticsBoard({
         </div>
       </div>
       <div>
-        <Segments title="With the ball" value={value.attack} options={pairs(ATTACKS)} disabled={disabled} onPick={(attack) => onChange({ ...value, attack })} />
+        <Segments
+          title="With the ball"
+          value={value.attack}
+          suit={suit}
+          options={pairs(ATTACKS)}
+          disabled={disabled}
+          onPick={(attack) => onChange({ ...value, attack })}
+        />
         {hint(ATTACKS[value.attack].hint)}
       </div>
       <div>
-        <Segments title="Without the ball" value={value.defence} options={pairs(DEFENCES)} disabled={disabled} onPick={(defence) => onChange({ ...value, defence })} />
+        <Segments
+          title="Without the ball"
+          value={value.defence}
+          suit={suit}
+          options={pairs(DEFENCES)}
+          disabled={disabled}
+          onPick={(defence) => onChange({ ...value, defence })}
+        />
         {hint(DEFENCES[value.defence].hint)}
       </div>
       <div>
@@ -141,7 +261,11 @@ export function TacticsBoard({
 
 /** The team sheet: tap one player, then another, to swap them. */
 export function Sheet({
-  team, shape, xi, selected, onTap,
+  team,
+  shape,
+  xi,
+  selected,
+  onTap,
 }: {
   team: RTeam;
   shape: Shape;
@@ -154,7 +278,12 @@ export function Sheet({
       className="relative mx-auto aspect-[4/5] w-full max-w-md overflow-hidden rounded-xl border border-border"
       style={{ background: "repeating-linear-gradient(#26844a 0 9.09%, #227a43 9.09% 18.18%)" }}
     >
-      <svg viewBox="0 0 80 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden="true">
+      <svg
+        viewBox="0 0 80 100"
+        preserveAspectRatio="none"
+        className="absolute inset-0 h-full w-full"
+        aria-hidden="true"
+      >
         <g fill="none" stroke="#fbfaf4" strokeOpacity="0.45" strokeWidth="0.4">
           <path d="M2 2H78V98H2ZM20 98V84H60V98M31 98V93H49V98M20 2V12H60V2" />
           <path d="M2 42H78" />
@@ -187,10 +316,12 @@ export function Sheet({
             >
               {p.no}
             </span>
-            <span className="mt-0.5 max-w-full truncate rounded bg-[#0a1610]/85 px-1 text-[12px] font-semibold leading-[1.35] text-[#fbfaf4]">
+            <span className="mt-0.5 w-max max-w-[5.25rem] truncate rounded bg-[#0a1610]/85 px-1 text-[12px] font-semibold leading-[1.35] text-[#fbfaf4]">
               {surname(p)}
             </span>
-            <span className={`mt-px rounded px-1 text-[12px] font-bold leading-tight tabular-nums ${odd ? "bg-[#ffd23f] text-[#14251c]" : "text-[#fbfaf4]"}`}>
+            <span
+              className={`mt-px rounded px-1 text-[12px] font-bold leading-tight tabular-nums ${odd ? "bg-[#ffd23f] text-[#14251c]" : "text-[#fbfaf4]"}`}
+            >
               {odd ? `${slot.role}? ` : ""}
               {p.rating}
             </span>
@@ -202,8 +333,20 @@ export function Sheet({
 }
 
 const TRAITS: Record<string, string> = {
-  p: "Pace", c: "Creator", f: "Finisher", h: "Aerial", d: "Ball-winner", b: "Dribbler", k: "Set pieces", e: "Engine",
+  p: "Pace",
+  c: "Creator",
+  f: "Finisher",
+  h: "Aerial",
+  d: "Ball-winner",
+  b: "Dribbler",
+  k: "Set pieces",
+  e: "Engine",
 };
-export const traitText = (p: RPlayer) => [...p.traits].slice(0, 2).map((t) => TRAITS[t]).join(", ");
+export const traitText = (p: RPlayer) =>
+  [...p.traits]
+    .slice(0, 2)
+    .map((t) => TRAITS[t])
+    .join(", ");
 
-export const ratingTone = (r: number) => (r >= 90 ? "text-gold" : r >= 76 ? "text-foreground" : "text-destructive");
+export const ratingTone = (r: number) =>
+  r >= 90 ? "text-gold" : r >= 76 ? "text-foreground" : "text-destructive";

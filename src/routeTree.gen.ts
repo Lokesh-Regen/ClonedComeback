@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as BestxiRouteImport } from './routes/bestxi'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as HowToPlayRouteImport } from './routes/how-to-play'
 import { Route as McpRouteImport } from './routes/mcp'
@@ -24,6 +25,11 @@ import { Route as Char91DotmcpChar93InvokeToolToolRouteImport } from './routes/[
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BestxiRoute = BestxiRouteImport.update({
+  id: '/bestxi',
+  path: '/bestxi',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoryRoute = HistoryRouteImport.update({
@@ -82,6 +88,7 @@ const Char91DotmcpChar93InvokeToolToolRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/bestxi': typeof BestxiRoute
   '/history': typeof HistoryRoute
   '/how-to-play': typeof HowToPlayRoute
   '/mcp': typeof McpRoute
@@ -95,6 +102,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/bestxi': typeof BestxiRoute
   '/history': typeof HistoryRoute
   '/how-to-play': typeof HowToPlayRoute
   '/mcp': typeof McpRoute
@@ -109,6 +117,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/bestxi': typeof BestxiRoute
   '/history': typeof HistoryRoute
   '/how-to-play': typeof HowToPlayRoute
   '/mcp': typeof McpRoute
@@ -124,6 +133,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/bestxi'
     | '/history'
     | '/how-to-play'
     | '/mcp'
@@ -137,6 +147,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/bestxi'
     | '/history'
     | '/how-to-play'
     | '/mcp'
@@ -150,6 +161,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/bestxi'
     | '/history'
     | '/how-to-play'
     | '/mcp'
@@ -164,6 +176,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BestxiRoute: typeof BestxiRoute
   HistoryRoute: typeof HistoryRoute
   HowToPlayRoute: typeof HowToPlayRoute
   McpRoute: typeof McpRoute
@@ -183,6 +196,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bestxi': {
+      id: '/bestxi'
+      path: '/bestxi'
+      fullPath: '/bestxi'
+      preLoaderRoute: typeof BestxiRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/history': {
@@ -260,6 +280,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BestxiRoute: BestxiRoute,
   HistoryRoute: HistoryRoute,
   HowToPlayRoute: HowToPlayRoute,
   McpRoute: McpRoute,

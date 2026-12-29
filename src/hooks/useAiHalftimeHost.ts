@@ -13,6 +13,7 @@ export function useAiHalftimeHost({
   homeSide,
   awaySide,
   windowOpen,
+  score,
   onView,
 }: {
   room: Room;
@@ -20,9 +21,12 @@ export function useAiHalftimeHost({
   homeSide: AuctionSide;
   awaySide: AuctionSide;
   windowOpen: boolean;
+  /** Goals at the break, home first. */
+  score: readonly [home: number, away: number];
   onView: () => void;
 }) {
   const human = !isAiDevice(getDeviceId());
+  const [home, away] = score;
   const inFlight = useRef(new Set<string>());
 
   useEffect(() => {
@@ -39,7 +43,7 @@ export function useAiHalftimeHost({
         if (inFlight.current.has(key)) continue;
         inFlight.current.add(key);
         const seed = seedFrom(`${room.id}:${room.generation}:${matchKey}:${side}:ht`);
-        const mood = aiHalftimeMood(seed);
+        const mood = aiHalftimeMood(seed, side === homeSide ? home - away : away - home);
         try {
           await halftimeChooseAs(
             dev,
@@ -60,7 +64,7 @@ export function useAiHalftimeHost({
     void run();
     const id = setInterval(() => void run(), 600);
     return () => clearInterval(id);
-  }, [human, room, matchKey, homeSide, awaySide, windowOpen, onView]);
+  }, [human, room, matchKey, homeSide, awaySide, windowOpen, home, away, onView]);
 }
 
 export function refreshHalftimeView(

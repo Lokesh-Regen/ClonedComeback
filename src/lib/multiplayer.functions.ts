@@ -32,6 +32,9 @@ import {
   localStartDraft,
   useLocalMultiplayer,
 } from "@/lib/multiplayer.local-store";
+import type { Database } from "@/integrations/supabase/types";
+
+type RoomPatch = Database["public"]["Tables"]["mp_rooms"]["Update"];
 
 const deviceId = z.string().uuid();
 const roomId = z.string().uuid();
@@ -191,7 +194,7 @@ export const fillWithAiServer = createServerFn({ method: "POST" })
     if (dev && !isAiDevice(dev)) {
       return { status: "error", message: "A player has already joined." };
     }
-    const seatPatch: Record<string, string | null> = {
+    const seatPatch: RoomPatch = {
       [`${seat}_device`]: aiDeviceForSeat(seat),
       [`${seat}_name`]: pickAiManagerName(room),
     };
@@ -233,7 +236,7 @@ export const rerollAiManagerServer = createServerFn({ method: "POST" })
     const nextName = pickAnotherAiManagerName(room, seat);
     const { data: updated, error } = await client
       .from("mp_rooms")
-      .update({ [`${seat}_name`]: nextName })
+      .update({ [`${seat}_name`]: nextName } as RoomPatch)
       .eq("id", room.id)
       .eq("status", "lobby")
       .select("*")

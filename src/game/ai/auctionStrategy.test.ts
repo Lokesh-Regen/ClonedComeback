@@ -10,6 +10,7 @@ import {
   marginalLotStrengthGain,
 } from "@/game/ai/auctionStrategy";
 import { SLOTS } from "@/game/engine";
+import { AI_MANAGER_NAMES } from "@/lib/aiOpponent";
 
 describe("auctionStrategy", () => {
   it("keeps opening bids conservative on depth players", () => {
@@ -19,13 +20,29 @@ describe("auctionStrategy", () => {
     expect(empty).toBeLessThanOrEqual(14);
   });
 
-  it("pays more for an early keeper need than a non-essential lot", () => {
+  it("pays more for the better of two players in the same place, and passes on a weak one", () => {
     const persona = aiAuctionPersona(42, "guest");
-    const gk = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.slotGroup === "GK" && p.ovr >= 84)!;
-    const st = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.slotGroup === "ST" && p.ovr >= 86)!;
-    expect(maxWillingBidEuros(gk, {}, 100, persona)).toBeGreaterThan(
-      maxWillingBidEuros(st, {}, 100, persona),
-    );
+    const keepers = Object.values(AUCTION_PLAYER_BY_ID)
+      .filter((p) => p.slotGroup === "GK")
+      .sort((a, b) => b.ovr - a.ovr);
+    const best = maxWillingBidEuros(keepers[0]!, {}, 100, persona);
+    expect(best).toBeGreaterThan(maxWillingBidEuros(keepers[4]!, {}, 100, persona));
+    expect(maxWillingBidEuros(keepers.at(-1)!, {}, 100, persona)).toBe(0);
+  });
+
+  it("pays more when a place is running out of players", () => {
+    const persona = aiAuctionPersona(42, "guest");
+    const gk = Object.values(AUCTION_PLAYER_BY_ID).find(
+      (p) => p.slotGroup === "GK" && p.ovr >= 88,
+    )!;
+    const bid = (left: number) =>
+      maxWillingBidEuros(gk, {}, 100, persona, { left: () => left, rivalBudget: 100 });
+    expect(bid(1)).toBeGreaterThan(bid(3));
+  });
+
+  it("gives every manager his own way of shopping", () => {
+    const styles = AI_MANAGER_NAMES.map((n) => JSON.stringify(aiAuctionPersona(1, "guest", n)));
+    expect(new Set(styles).size).toBe(AI_MANAGER_NAMES.length);
   });
 
   it("caps spend when many slots remain", () => {
@@ -60,9 +77,14 @@ describe("auctionStrategy", () => {
 
   it("prefers bids that raise auction Team Rating more than raw OVR alone", () => {
     const persona = aiAuctionPersona(99, "guest");
-    const linked = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.clubIds.length >= 2 && p.ovr >= 86)!;
+    const linked = Object.values(AUCTION_PLAYER_BY_ID).find(
+      (p) => p.clubIds.length >= 2 && p.ovr >= 86,
+    )!;
     const solo = Object.values(AUCTION_PLAYER_BY_ID).find(
-      (p) => p.slotGroup === linked.slotGroup && p.ovr === linked.ovr && !p.clubIds.some((c) => linked.clubIds.includes(c)),
+      (p) =>
+        p.slotGroup === linked.slotGroup &&
+        p.ovr === linked.ovr &&
+        !p.clubIds.some((c) => linked.clubIds.includes(c)),
     );
     if (!solo) return;
     const squad: import("@/game/engine").Squad = {};
@@ -89,7 +111,16 @@ describe("auctionStrategy", () => {
     const outfield = Object.values(AUCTION_PLAYER_BY_ID).find((p) => !p.positions.includes("GK"))!;
     const gkSquad: import("@/game/engine").Squad = {};
     const onlyGk = Object.values(AUCTION_PLAYER_BY_ID).find((p) => p.positions.includes("GK"))!;
-    if (onlyGk) gkSquad.GK = { id: onlyGk.id, name: onlyGk.name, nation: onlyGk.nation, ovr: onlyGk.ovr, positions: onlyGk.positions, club: onlyGk.club, season: onlyGk.season };
+    if (onlyGk)
+      gkSquad.GK = {
+        id: onlyGk.id,
+        name: onlyGk.name,
+        nation: onlyGk.nation,
+        ovr: onlyGk.ovr,
+        positions: onlyGk.positions,
+        club: onlyGk.club,
+        season: onlyGk.season,
+      };
     const openSlots = inPositionSlotsForLot(outfield.id, gkSquad);
     if (!openSlots.length) {
       expect(maxWillingBidEuros(outfield, gkSquad, 100, persona)).toBe(0);
@@ -105,7 +136,16 @@ function filledTen() {
   const slots = ["GK", "LB", "LCB", "RCB", "RB", "LCM", "CDM", "RCM", "LW", "ST"] as const;
   slots.forEach((s, i) => {
     const ap = ids[i];
-    if (ap) squad[s] = { id: ap.id, name: ap.name, nation: ap.nation, ovr: ap.ovr, positions: ap.positions, club: ap.club, season: ap.season };
+    if (ap)
+      squad[s] = {
+        id: ap.id,
+        name: ap.name,
+        nation: ap.nation,
+        ovr: ap.ovr,
+        positions: ap.positions,
+        club: ap.club,
+        season: ap.season,
+      };
   });
   return squad as import("@/game/engine").Squad;
 }

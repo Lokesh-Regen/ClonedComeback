@@ -5,7 +5,7 @@ import type { loadHalftimeLocal } from "./halftimeLocal";
 import { AUCTION_HT_PICK_MS, type AuctionHalftimeMood } from "./simConstants";
 
 /** Live broadcast before half-time choices: no second-half spoilers from the preview sim. */
-export function auctionFirstHalfEvents(events: VersusEvent[]): VersusEvent[] {
+export function auctionFirstHalfEvents<E extends Pick<VersusEvent, "minute" | "kind">>(events: E[]): E[] {
   return events.filter((e) => e.minute < 45 || (e.minute === 45 && e.kind === "info"));
 }
 

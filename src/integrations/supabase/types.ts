@@ -572,6 +572,75 @@ export type Database = {
           },
         ]
       }
+      mp_bestxi: {
+        Row: {
+          code: string
+          state: Json
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          state: Json
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          state?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      mp_halftime: {
+        Row: {
+          generation: number
+          match_key: string
+          opened_at: string | null
+          room_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          generation: number
+          match_key?: string
+          opened_at?: string | null
+          room_id: string
+        }
+        Update: {
+          generation?: number
+          match_key?: string
+          opened_at?: string | null
+          room_id?: string
+        }
+        Relationships: []
+      }
+      mp_halftime_choices: {
+        Row: {
+          choice: string
+          created_at: string
+          generation: number
+          match_key: string
+          room_id: string
+          side: string
+        }
+        ComputedFields: never
+        Insert: {
+          choice: string
+          created_at?: string
+          generation: number
+          match_key?: string
+          room_id: string
+          side: string
+        }
+        Update: {
+          choice?: string
+          created_at?: string
+          generation?: number
+          match_key?: string
+          room_id?: string
+          side?: string
+        }
+        Relationships: []
+      }
       mp_rewinds: {
         Row: {
           code: string

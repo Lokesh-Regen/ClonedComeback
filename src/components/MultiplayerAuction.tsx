@@ -338,7 +338,7 @@ export function MultiplayerAuction({
       for (const aiSide of seats) {
         const dev = aiDeviceForSide(room, aiSide);
         if (!dev) continue;
-        const cmd = aiAuctionCommand(snap, aiSide, seed);
+        const cmd = aiAuctionCommand(snap, aiSide, seed, seatNames[aiSide]);
         if (!cmd) continue;
         aiStepping.current = true;
         try {
@@ -367,7 +367,7 @@ export function MultiplayerAuction({
       stop = true;
       clearInterval(id);
     };
-  }, [aiHost, room, refresh]);
+  }, [aiHost, room, refresh, seatNames]);
 
   // Ask for the result the moment the countdown ends instead of waiting for the next poll.
   const lotEndsAt = state?.lotEndsAt;

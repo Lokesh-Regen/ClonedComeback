@@ -28,6 +28,8 @@ export interface RawTeam extends Tactics {
   short?: string;
   /** Club crest file name. National teams use their flag instead. */
   crest?: string;
+  /** Letters on a plain shield, for a league. */
+  mark?: string;
   boss: string;
   /** Shirt and trim colours. */
   kit: [shirt: string, trim: string];
@@ -64,6 +66,10 @@ export interface RPlayer {
   /** The same thing on the engine's wider scale. See level.ts. */
   form: number;
   traits: string;
+  /** Best XI only: the name on the shirt, the six card stats and the card's picture. */
+  label?: string;
+  six?: readonly number[];
+  portrait?: { src: string; focus: readonly [number, number, number, number] };
 }
 
 export interface RTeam extends Omit<RawTeam, "xi" | "bench"> {

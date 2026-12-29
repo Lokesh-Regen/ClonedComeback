@@ -17,7 +17,7 @@ type Six = readonly [number, number, number, number, number, number];
  * Goalkeepers use the same six places for diving, handling, kicking, reflexes, speed, positioning.
  * Display only: the match engine reads `ovr`, never these.
  */
-const STATS: Record<string, Six> = {
+export const CARD_STATS: Record<string, Six> = {
   // Goalkeepers
   gianluigi_buffon: [91, 92, 76, 91, 52, 95],
   manuel_neuer: [89, 88, 92, 90, 60, 92],
@@ -139,11 +139,11 @@ const STATS: Record<string, Six> = {
   anthony_martial: [87, 80, 74, 85, 41, 72],
 };
 
-const OUTFIELD_LABELS = ["PAC", "SHO", "PAS", "DRI", "DEF", "PHY"] as const;
-const KEEPER_LABELS = ["DIV", "HAN", "KIC", "REF", "SPD", "POS"] as const;
+export const OUTFIELD_LABELS = ["PAC", "SHO", "PAS", "DRI", "DEF", "PHY"] as const;
+export const KEEPER_LABELS = ["DIV", "HAN", "KIC", "REF", "SPD", "POS"] as const;
 
 function sixOf(player: AuctionPlayer): Six {
-  const six = STATS[player.careerProfileId];
+  const six = CARD_STATS[player.careerProfileId];
   if (!six) throw new Error(`No card stats for ${player.careerProfileId}`);
   return six;
 }
